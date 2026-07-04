@@ -8,6 +8,8 @@ Usage:
     python migrate_to_r2.py            # migrate everything, skip existing R2 keys
     python migrate_to_r2.py --force     # re-upload even if the key already exists on R2
     python migrate_to_r2.py --verify    # don't upload; just report Supabase vs R2 diffs
+    python migrate_to_r2.py --delete-supabase   # delete Supabase files, each only after
+                                                 # confirming an identical-size copy on R2
 """
 import os
 import sys
@@ -124,8 +126,60 @@ def verify():
         print("R2 matches Supabase exactly.")
 
 
+def delete_supabase(r2_client=None):
+    """Delete every file from the Supabase bucket, but only after confirming
+    a same-size copy exists on R2. Refuses to delete anything that isn't
+    verified first."""
+    supabase = get_supabase_client()
+    r2 = r2_client or get_r2_client()
+
+    files = supabase.storage.from_(SUPABASE_BUCKET).list('', {'limit': 1000})
+    entries = [(f['name'], (f.get('metadata') or {}).get('size')) for f in files if f.get('name')]
+
+    print(f"Found {len(entries)} files in Supabase bucket '{SUPABASE_BUCKET}'.")
+
+    to_delete, unsafe = [], []
+    for name, supa_size in entries:
+        try:
+            head = r2.head_object(Bucket=R2_BUCKET, Key=name)
+            r2_size = head['ContentLength']
+        except ClientError:
+            unsafe.append((name, 'not found on R2'))
+            continue
+        if supa_size is not None and r2_size != supa_size:
+            unsafe.append((name, f'size mismatch: supabase={supa_size} r2={r2_size}'))
+            continue
+        to_delete.append(name)
+
+    if unsafe:
+        print(f"\nRefusing to delete {len(unsafe)} file(s) not verified safe on R2:")
+        for name, reason in unsafe:
+            print(f"  SKIP {name}: {reason}")
+
+    print(f"\nDeleting {len(to_delete)} verified file(s) from Supabase...")
+    deleted, failed = 0, []
+    # Supabase storage remove() accepts a batch of paths.
+    batch_size = 50
+    for i in range(0, len(to_delete), batch_size):
+        batch = to_delete[i:i + batch_size]
+        try:
+            supabase.storage.from_(SUPABASE_BUCKET).remove(batch)
+            deleted += len(batch)
+            for name in batch:
+                print(f"  DELETED {name}")
+        except Exception as e:
+            failed.extend(batch)
+            print(f"  FAIL batch {batch}: {type(e).__name__}: {e}", file=sys.stderr)
+
+    print(f"\nDone. Deleted: {deleted}, skipped (unsafe): {len(unsafe)}, failed: {len(failed)}")
+    if failed or unsafe:
+        sys.exit(1)
+
+
 if __name__ == '__main__':
     if '--verify' in sys.argv:
         verify()
+    elif '--delete-supabase' in sys.argv:
+        delete_supabase()
     else:
         migrate(force='--force' in sys.argv)

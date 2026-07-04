@@ -6,11 +6,11 @@
   <title>{% block title %}Bohubrihi Organic Skincare{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preconnect" href="https://gbnvnfjkumurusmevszy.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://pub-f3615f52f2454e098129bcaff93ea9d6.r2.dev" crossorigin>
   <link rel="dns-prefetch" href="https://connect.facebook.net">
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ cache_bust }}">
-  <link rel="icon" type="image/png" href="{{ get_setting('logo_url') or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) }}">
+  <link rel="icon" type="image/png" href="{{ image_url(get_setting('logo_url')) or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) }}">
   <!-- Meta Pixel Code -->
   <script defer>
   !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
@@ -53,7 +53,7 @@
   <div class="header-top">
     <div class="header-top-inner">
 
-      {% set _logo_src = get_setting('logo_url') or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) %}
+      {% set _logo_src = image_url(get_setting('logo_url')) or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) %}
       <a href="{{ url_for('index') }}" class="logo">
         <img src="{{ _logo_src }}"
              alt="Bohubrihi" class="logo-img"
@@ -260,7 +260,7 @@
       <!-- Col 1: Brand + tagline + social -->
       <div class="footer-brand">
         <a href="{{ url_for('index') }}" class="footer-logo">
-          <img src="{{ get_setting('logo_url') or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) }}"
+          <img src="{{ image_url(get_setting('logo_url')) or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) }}"
                alt="Bohubrihi" style="height:38px; width:auto; display:block;"
                loading="lazy" onerror="this.style.display='none';">
         </a>

@@ -6,7 +6,7 @@
   <title>{% block title %}Admin – Bohubrihi{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}?v={{ cache_bust }}">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
-  <link rel="icon" type="image/png" href="{{ get_setting('logo_url') or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) }}">
+  <link rel="icon" type="image/png" href="{{ image_url(get_setting('logo_url')) or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) }}">
 </head>
 <body>
 
@@ -19,7 +19,7 @@
     <!-- Brand -->
     <div class="sidebar-header">
       <div class="sidebar-brand">
-        {% set _logo_src = get_setting('logo_url') or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) %}
+        {% set _logo_src = image_url(get_setting('logo_url')) or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) %}
         <img src="{{ _logo_src }}" alt="Bohubrihi" class="sidebar-logo-img"
              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
         <div class="sidebar-brand-fallback" style="display:none;">

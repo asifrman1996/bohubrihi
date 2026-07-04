@@ -1139,7 +1139,7 @@ def admin_settings():
     total_orders = Order.query.count()
     total_categories = Category.query.count()
     db_label = 'PostgreSQL (Supabase)' if os.environ.get('DATABASE_URL') else 'SQLite (bohubrihi.db)'
-    logo_url = get_setting('logo_url')
+    logo_url = image_url(get_setting('logo_url'))
     return render_template('admin/settings.html',
                            total_products=total_products,
                            total_orders=total_orders,
