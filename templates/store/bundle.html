@@ -39,6 +39,11 @@
         </div>
       {% endif %}
 
+      <div class="pd-delivery-info">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+        Delivery: Dhaka ৳85 · Suburbs ৳115 · Outside ৳135 · Free over ৳2,500
+      </div>
+
       {% if bundle.description %}
       <p class="detail-desc">{{ bundle.description }}</p>
       {% endif %}
@@ -81,7 +86,7 @@
       </div>
 
       {% if bundle.in_stock %}
-      <div class="qty-row">
+      <div class="qty-row" id="pdBuySection">
         <div class="qty-large">
           <button class="qty-btn" id="detailQtyMinus">−</button>
           <span class="qty-num" id="detailQty">1</span>
@@ -93,6 +98,30 @@
         ">
           🛒 Add Bundle to Cart
         </button>
+      </div>
+      <button class="pd-buynow-btn" onclick="
+        const qty = parseInt(document.getElementById('detailQty').textContent);
+        for(let i=0;i<qty;i++) addToCart({{ bundle.id }}, '{{ bundle.name|replace("'", "\\'") }}', {{ bundle.price }}, '{{ bundle.image }}', 'Bundle', 'bundle');
+        window.location.href = '/checkout';
+      ">Buy Now</button>
+
+      <div class="pd-trust-badges">
+        <span class="pd-trust-badge">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          Cash on Delivery
+        </span>
+        <span class="pd-trust-badge">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          121K+ Facebook Community
+        </span>
+        <span class="pd-trust-badge">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          100% Organic
+        </span>
+        <span class="pd-trust-badge">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          Fast Delivery
+        </span>
       </div>
       {% else %}
       <div style="padding:14px; background:#fee2e2; border-radius:10px; color:#991b1b; font-weight:600;">
@@ -110,6 +139,19 @@
     </div>
   </div>
 </div>
+
+{% if bundle.in_stock %}
+<div class="pd-sticky-bar" id="pdStickyBar">
+  <div class="pd-sticky-info">
+    <div class="pd-sticky-name">{{ bundle.name }}</div>
+    <div class="pd-sticky-price">
+      ৳{{ bundle.price|int }}{% if bundle.original_price > bundle.price %}<span class="orig">৳{{ bundle.original_price|int }}</span>{% endif %}
+    </div>
+  </div>
+  <button class="pd-sticky-addbtn" onclick="addToCart({{ bundle.id }}, '{{ bundle.name|replace("'", "\\'") }}', {{ bundle.price }}, '{{ bundle.image }}', 'Bundle', 'bundle')">Add to Cart</button>
+</div>
+{% endif %}
+
 {% block scripts %}
 <script>
   fbq('track', 'ViewContent', {
@@ -119,6 +161,19 @@
     value: {{ bundle.price }},
     currency: 'BDT'
   });
+</script>
+<script>
+(function () {
+  const bar = document.getElementById('pdStickyBar');
+  const trigger = document.getElementById('pdBuySection');
+  if (!bar || !trigger || !('IntersectionObserver' in window)) return;
+  const obs = new IntersectionObserver(([entry]) => {
+    const pastIt = entry.boundingClientRect.top < 0 && !entry.isIntersecting;
+    bar.classList.toggle('show', pastIt);
+    document.body.classList.toggle('pd-sticky-active', pastIt);
+  }, { threshold: 0 });
+  obs.observe(trigger);
+})();
 </script>
 {% endblock %}
 {% endblock %}

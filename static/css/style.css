@@ -2299,3 +2299,142 @@ tbody tr:hover { background: #FFF7F9; }
   transform: translateY(-2px);
   box-shadow: 0 8px 24px rgba(194,56,90,0.35);
 }
+
+/* ══════════════════════════════════════════════════════════════
+   FIX #10 — Trust badges, delivery info, Buy Now, sticky buy bar
+   (product + bundle pages)
+   ══════════════════════════════════════════════════════════════ */
+
+/* Add to Cart becomes the secondary/outline action once Buy Now exists */
+.pd-add-btn, .btn-add-large {
+  background: #fff;
+  color: var(--maroon);
+  border: 2px solid var(--maroon);
+}
+.pd-add-btn:hover, .btn-add-large:hover {
+  background: var(--teal-dim);
+  color: var(--maroon-deep);
+  border-color: var(--maroon-deep);
+  transform: translateY(-1px);
+}
+
+.pd-buynow-btn {
+  display: block;
+  width: 100%;
+  background: var(--maroon);
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  height: 52px;
+  margin-top: 10px;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition: background .2s, transform .1s;
+}
+.pd-buynow-btn:hover { background: var(--maroon-deep); transform: translateY(-1px); }
+.pd-buynow-btn:active { transform: translateY(0); }
+
+/* Delivery fee line */
+.pd-delivery-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .8rem;
+  color: var(--muted);
+  margin: 4px 0 16px;
+}
+.pd-delivery-info svg { flex-shrink: 0; color: var(--gold); }
+
+/* Trust badges row */
+.pd-trust-badges {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  column-gap: 18px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: var(--bg-alt);
+  border: 1px solid var(--gold-soft);
+  border-radius: 12px;
+}
+.pd-trust-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .76rem;
+  font-weight: 600;
+  color: var(--maroon-deep);
+  white-space: nowrap;
+}
+.pd-trust-badge svg { flex-shrink: 0; color: var(--gold); }
+
+@media (max-width: 480px) {
+  .pd-trust-badges { gap: 8px 14px; }
+  .pd-trust-badge { font-size: .72rem; }
+}
+
+/* Sticky bottom buy bar */
+.pd-sticky-bar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 20px;
+  padding-bottom: max(env(safe-area-inset-bottom), 10px);
+  background: var(--bg);
+  border-top: 1px solid var(--gold-soft);
+  box-shadow: 0 -6px 24px rgba(60,13,30,.14);
+  transform: translateY(110%);
+  transition: transform .3s ease;
+}
+.pd-sticky-bar.show { transform: translateY(0); }
+.pd-sticky-info { flex: 1; min-width: 0; }
+.pd-sticky-name {
+  font-size: .85rem;
+  font-weight: 700;
+  color: var(--navy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pd-sticky-price { font-size: .92rem; font-weight: 800; color: var(--maroon); }
+.pd-sticky-price .orig {
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: line-through;
+  margin-left: 6px;
+}
+.pd-sticky-addbtn {
+  flex-shrink: 0;
+  background: var(--maroon);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 0 22px;
+  height: 44px;
+  font-size: .9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .2s;
+}
+.pd-sticky-addbtn:hover { background: var(--maroon-deep); }
+
+@media (max-width: 640px) {
+  .pd-sticky-bar { padding: 8px 14px; gap: 10px; }
+  .pd-sticky-name { font-size: .78rem; }
+  .pd-sticky-price { font-size: .85rem; }
+  .pd-sticky-addbtn { padding: 0 16px; height: 40px; font-size: .82rem; }
+}
+
+/* Keep the Messenger FAB clear of the sticky bar on mobile */
+@media (max-width: 900px) {
+  body.pd-sticky-active .messenger-fab { bottom: 148px; }
+}
+@media (max-width: 540px) {
+  body.pd-sticky-active .messenger-fab { bottom: 128px; }
+}

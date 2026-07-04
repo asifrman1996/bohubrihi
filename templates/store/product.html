@@ -116,6 +116,12 @@
         </div>
         {% endif %}
 
+        <!-- Delivery fee info -->
+        <div class="pd-delivery-info">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          Delivery: Dhaka ৳85 · Suburbs ৳115 · Outside ৳135 · Free over ৳2,500
+        </div>
+
         <!-- Short description -->
         {% if product.short_description %}
         <div class="pd-short-desc">{{ product.short_description }}</div>
@@ -124,7 +130,7 @@
         <!-- Add to cart -->
         {% if product.in_stock %}
         <hr class="pd-divider">
-        <div class="pd-cart-layout">
+        <div class="pd-cart-layout" id="pdBuySection">
           <select class="pd-qty-select" id="pdQtySelect">
             {% for i in range(1, 11) %}<option value="{{ i }}">{{ i }}</option>{% endfor %}
           </select>
@@ -144,6 +150,44 @@
           ">&#x1F6D2; Add to Cart</button>
           {% endif %}
         </div>
+        {% if variants %}
+        <button class="pd-buynow-btn" onclick="
+          const qty = parseInt(document.getElementById('pdQtySelect').value);
+          const pill = document.querySelector('.variant-pill.active');
+          const label = pill ? pill.textContent.trim() : '';
+          const price = pill ? parseFloat(pill.dataset.price) : {{ product.price }};
+          const name = '{{ product.name|replace("'","\\'") }}' + (label ? ' – ' + label : '');
+          for(let i=0;i<qty;i++) addToCart({{ product.id }}, name, price, '{{ product.image }}', '{{ product.category.name }}');
+          window.location.href = '/checkout';
+        ">Buy Now</button>
+        {% else %}
+        <button class="pd-buynow-btn" onclick="
+          const qty = parseInt(document.getElementById('pdQtySelect').value);
+          for(let i=0;i<qty;i++) addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ product.image }}','{{ product.category.name }}');
+          window.location.href = '/checkout';
+        ">Buy Now</button>
+        {% endif %}
+
+        <!-- Trust badges -->
+        <div class="pd-trust-badges">
+          <span class="pd-trust-badge">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            Cash on Delivery
+          </span>
+          <span class="pd-trust-badge">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            121K+ Facebook Community
+          </span>
+          <span class="pd-trust-badge">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            100% Organic
+          </span>
+          <span class="pd-trust-badge">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            Fast Delivery
+          </span>
+        </div>
+
         <hr class="pd-divider">
         <div class="pd-specs">
           {% if product.weight %}<span>{{ product.weight|upper }}</span><span class="pd-spec-dot">·</span>{% endif %}
@@ -342,6 +386,33 @@
 
 </div>
 
+<!-- ── Sticky Buy Bar ─────────────────────────────────────────────── -->
+{% if product.in_stock %}
+<div class="pd-sticky-bar" id="pdStickyBar">
+  <div class="pd-sticky-info">
+    <div class="pd-sticky-name">{{ product.name }}</div>
+    <div class="pd-sticky-price">
+      {% if variants %}
+      ৳{{ variants[0].price|int }}{% if variants[0].original_price %}<span class="orig">৳{{ variants[0].original_price|int }}</span>{% endif %}
+      {% else %}
+      ৳{{ product.price|int }}{% if product.original_price %}<span class="orig">৳{{ product.original_price|int }}</span>{% endif %}
+      {% endif %}
+    </div>
+  </div>
+  {% if variants %}
+  <button class="pd-sticky-addbtn" onclick="
+    const pill = document.querySelector('.variant-pill.active');
+    const label = pill ? pill.textContent.trim() : '';
+    const price = pill ? parseFloat(pill.dataset.price) : {{ product.price }};
+    const name = '{{ product.name|replace("'","\\'") }}' + (label ? ' – ' + label : '');
+    addToCart({{ product.id }}, name, price, '{{ product.image }}', '{{ product.category.name }}');
+  ">Add to Cart</button>
+  {% else %}
+  <button class="pd-sticky-addbtn" onclick="addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ product.image }}','{{ product.category.name }}')">Add to Cart</button>
+  {% endif %}
+</div>
+{% endif %}
+
 <!-- ── Lightbox ───────────────────────────────────────────────────── -->
 <div class="pd-lightbox" id="pdLightbox" onclick="closeLightbox()">
   <button class="pd-lightbox-close" onclick="closeLightbox()" aria-label="Close">✕</button>
@@ -444,6 +515,18 @@ function closeLightbox() {
   document.body.style.overflow = '';
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+
+(function () {
+  const bar = document.getElementById('pdStickyBar');
+  const trigger = document.getElementById('pdBuySection');
+  if (!bar || !trigger || !('IntersectionObserver' in window)) return;
+  const obs = new IntersectionObserver(([entry]) => {
+    const pastIt = entry.boundingClientRect.top < 0 && !entry.isIntersecting;
+    bar.classList.toggle('show', pastIt);
+    document.body.classList.toggle('pd-sticky-active', pastIt);
+  }, { threshold: 0 });
+  obs.observe(trigger);
+})();
 </script>
 {% endblock %}
 
