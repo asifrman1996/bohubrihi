@@ -46,6 +46,11 @@ def inject_version():
 
 
 @app.context_processor
+def inject_current_year():
+    return dict(current_year=datetime.utcnow().year)
+
+
+@app.context_processor
 def inject_nav_categories():
     if request.endpoint and (
         request.endpoint.startswith('admin_') or request.endpoint == 'static'

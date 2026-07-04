@@ -51,7 +51,7 @@
         <div class="card__body">
           <div class="card__meta eyebrow">Bundle · {{ b.items|length }} item{{ 's' if b.items|length != 1 }}</div>
           <a href="{{ url_for('bundle_detail', bid=b.id) }}" class="card__title">{{ b.name }}</a>
-          {% if b.description %}<div class="product-desc">{{ b.description }}</div>{% endif %}
+          {% if b.description %}<div class="product-desc">{{ b.description | truncate(100, True, '…') }}</div>{% endif %}
           <div class="product-footer">
             <div class="price-wrap">
               <span class="card__price">৳{{ b.price|int }}</span>
