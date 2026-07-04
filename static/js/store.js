@@ -81,7 +81,7 @@ function renderCartItems() {
 
 function imageSrc(image) {
   if (!image) return '';
-  return image.startsWith('http://') || image.startsWith('https://')
+  return image.startsWith('http://') || image.startsWith('https://') || image.startsWith('/')
     ? image
     : `/static/uploads/${image}`;
 }

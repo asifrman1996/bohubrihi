@@ -41,7 +41,7 @@
 
       <div class="pd-delivery-info">
         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-        Delivery: Dhaka ৳85 · Suburbs ৳115 · Outside ৳135 · Free over ৳2,500
+        <span>Delivery: Dhaka ৳85 · Suburbs ৳115 · Outside ৳135 · Free over ৳2,500</span>
       </div>
 
       {% if bundle.description %}
@@ -94,14 +94,14 @@
         </div>
         <button class="btn-add-large" onclick="
           const qty = parseInt(document.getElementById('detailQty').textContent);
-          for(let i=0;i<qty;i++) addToCart({{ bundle.id }}, '{{ bundle.name|replace("'", "\\'") }}', {{ bundle.price }}, '{{ bundle.image }}', 'Bundle', 'bundle');
+          for(let i=0;i<qty;i++) addToCart({{ bundle.id }}, '{{ bundle.name|replace("'", "\\'") }}', {{ bundle.price }}, '{{ image_url(bundle.image) }}', 'Bundle', 'bundle');
         ">
           🛒 Add Bundle to Cart
         </button>
       </div>
       <button class="pd-buynow-btn" onclick="
         const qty = parseInt(document.getElementById('detailQty').textContent);
-        for(let i=0;i<qty;i++) addToCart({{ bundle.id }}, '{{ bundle.name|replace("'", "\\'") }}', {{ bundle.price }}, '{{ bundle.image }}', 'Bundle', 'bundle');
+        for(let i=0;i<qty;i++) addToCart({{ bundle.id }}, '{{ bundle.name|replace("'", "\\'") }}', {{ bundle.price }}, '{{ image_url(bundle.image) }}', 'Bundle', 'bundle');
         window.location.href = '/checkout';
       ">Buy Now</button>
 
@@ -141,14 +141,14 @@
 </div>
 
 {% if bundle.in_stock %}
-<div class="pd-sticky-bar" id="pdStickyBar">
+<div class="pd-sticky-bar" id="pdStickyBar" data-bundle-id="{{ bundle.id }}">
   <div class="pd-sticky-info">
-    <div class="pd-sticky-name">{{ bundle.name }}</div>
-    <div class="pd-sticky-price">
+    <div class="pd-sticky-name" id="pdStickyName">{{ bundle.name }}</div>
+    <div class="pd-sticky-price" id="pdStickyPrice">
       ৳{{ bundle.price|int }}{% if bundle.original_price > bundle.price %}<span class="orig">৳{{ bundle.original_price|int }}</span>{% endif %}
     </div>
   </div>
-  <button class="pd-sticky-addbtn" onclick="addToCart({{ bundle.id }}, '{{ bundle.name|replace("'", "\\'") }}', {{ bundle.price }}, '{{ bundle.image }}', 'Bundle', 'bundle')">Add to Cart</button>
+  <button class="pd-sticky-addbtn" onclick="addToCart({{ bundle.id }}, '{{ bundle.name|replace("'", "\\'") }}', {{ bundle.price }}, '{{ image_url(bundle.image) }}', 'Bundle', 'bundle')">Add to Cart</button>
 </div>
 {% endif %}
 

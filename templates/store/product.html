@@ -56,13 +56,6 @@
           {% endfor %}
         </div>
         {% endif %}
-
-        <!-- Trust strip below image -->
-        <div class="pd-img-trust">
-          <span>🔒 Secure checkout</span>
-          <span>🌱 100% Organic</span>
-          <span>🚚 Fast shipping</span>
-        </div>
       </div>
 
       <!-- Info column -->
@@ -108,10 +101,10 @@
         </div>
         {% else %}
         <div class="pd-price-row">
-          <span class="pd-price">৳{{ product.price|int }}</span>
+          <span class="pd-price" id="pdPriceDisplay">৳{{ product.price|int }}</span>
           {% if product.original_price %}
-          <span class="pd-orig-price">৳{{ product.original_price|int }}</span>
-          <span class="pd-savings">Save ৳{{ (product.original_price - product.price)|int }}</span>
+          <span class="pd-orig-price" id="pdOrigPrice">৳{{ product.original_price|int }}</span>
+          <span class="pd-savings" id="pdSavings">Save ৳{{ (product.original_price - product.price)|int }}</span>
           {% endif %}
         </div>
         {% endif %}
@@ -119,7 +112,7 @@
         <!-- Delivery fee info -->
         <div class="pd-delivery-info">
           <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-          Delivery: Dhaka ৳85 · Suburbs ৳115 · Outside ৳135 · Free over ৳2,500
+          <span>Delivery: Dhaka ৳85 · Suburbs ৳115 · Outside ৳135 · Free over ৳2,500</span>
         </div>
 
         <!-- Short description -->
@@ -141,12 +134,12 @@
             const label = pill ? pill.textContent.trim() : '';
             const price = pill ? parseFloat(pill.dataset.price) : {{ product.price }};
             const name = '{{ product.name|replace("'","\\'") }}' + (label ? ' – ' + label : '');
-            for(let i=0;i<qty;i++) addToCart({{ product.id }}, name, price, '{{ product.image }}', '{{ product.category.name }}');
+            for(let i=0;i<qty;i++) addToCart({{ product.id }}, name, price, '{{ image_url(product.image) }}', '{{ product.category.name }}');
           ">&#x1F6D2; Add to Cart</button>
           {% else %}
           <button class="pd-add-btn" onclick="
             const qty = parseInt(document.getElementById('pdQtySelect').value);
-            for(let i=0;i<qty;i++) addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ product.image }}','{{ product.category.name }}');
+            for(let i=0;i<qty;i++) addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ image_url(product.image) }}','{{ product.category.name }}');
           ">&#x1F6D2; Add to Cart</button>
           {% endif %}
         </div>
@@ -157,13 +150,13 @@
           const label = pill ? pill.textContent.trim() : '';
           const price = pill ? parseFloat(pill.dataset.price) : {{ product.price }};
           const name = '{{ product.name|replace("'","\\'") }}' + (label ? ' – ' + label : '');
-          for(let i=0;i<qty;i++) addToCart({{ product.id }}, name, price, '{{ product.image }}', '{{ product.category.name }}');
+          for(let i=0;i<qty;i++) addToCart({{ product.id }}, name, price, '{{ image_url(product.image) }}', '{{ product.category.name }}');
           window.location.href = '/checkout';
         ">Buy Now</button>
         {% else %}
         <button class="pd-buynow-btn" onclick="
           const qty = parseInt(document.getElementById('pdQtySelect').value);
-          for(let i=0;i<qty;i++) addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ product.image }}','{{ product.category.name }}');
+          for(let i=0;i<qty;i++) addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ image_url(product.image) }}','{{ product.category.name }}');
           window.location.href = '/checkout';
         ">Buy Now</button>
         {% endif %}
@@ -193,11 +186,10 @@
           {% if product.weight %}<span>{{ product.weight|upper }}</span><span class="pd-spec-dot">·</span>{% endif %}
           <span>{{ product.category.name|upper }}</span><span class="pd-spec-dot">·</span><span>HANDCRAFTED</span>
         </div>
-        <button class="pd-share-btn" onclick="shareProduct()">
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-          Share this product
-        </button>
         <div class="pd-trust-strip">100% ORGANIC &nbsp;·&nbsp; NO CHEMICALS &nbsp;·&nbsp; CRUELTY FREE &nbsp;·&nbsp; MADE IN BANGLADESH</div>
+        <button class="pd-share-icon-btn" onclick="shareProduct()" aria-label="Share this product" title="Share this product">
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        </button>
         {% else %}
         <div class="pd-out-of-stock">
           Currently out of stock — check back soon!
@@ -285,7 +277,7 @@
                 <span class="card__price">৳{{ p.price|int }}</span>
                 {% if p.original_price %}<span class="original-price">{{ p.original_price|int }}</span>{% endif %}
               </div>
-              <button class="add-cart-btn" onclick="addToCart({{ p.id }},'{{ p.name|replace("'","\\'") }}',{{ p.price }},'{{ p.image }}','{{ p.category.name }}')">+ Add</button>
+              <button class="add-cart-btn" onclick="addToCart({{ p.id }},'{{ p.name|replace("'","\\'") }}',{{ p.price }},'{{ image_url(p.image) }}','{{ p.category.name }}')">+ Add</button>
             </div>
           </div>
         </div>
@@ -320,7 +312,9 @@
   <!-- ── Reviews ────────────────────────────────────────────────── -->
   <section class="pd-reviews-section">
     <div class="container">
+      {% if reviews %}
       <h2 class="pd-section-title" style="margin-bottom:28px;">Customer <span>Reviews</span></h2>
+      {% endif %}
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for cat, msg in messages %}
@@ -332,10 +326,10 @@
         {% endfor %}
       {% endwith %}
 
-      <div class="pd-reviews-grid">
+      <div class="pd-reviews-grid{% if not reviews %} pd-reviews-grid--form-only{% endif %}">
+        {% if reviews %}
         <!-- Review list -->
         <div>
-          {% if reviews %}
           {% for r in reviews %}
           <div class="pd-review-card">
             <div class="pd-review-header">
@@ -346,13 +340,8 @@
             <div class="pd-review-date">{{ r.created_at.strftime('%d %b %Y') }}</div>
           </div>
           {% endfor %}
-          {% else %}
-          <div class="pd-no-reviews">
-            <span>💬</span>
-            <p>No reviews yet. Be the first!</p>
-          </div>
-          {% endif %}
         </div>
+        {% endif %}
 
         <!-- Submit form -->
         <div class="pd-review-form-wrap">
@@ -388,10 +377,10 @@
 
 <!-- ── Sticky Buy Bar ─────────────────────────────────────────────── -->
 {% if product.in_stock %}
-<div class="pd-sticky-bar" id="pdStickyBar">
+<div class="pd-sticky-bar" id="pdStickyBar" data-product-id="{{ product.id }}">
   <div class="pd-sticky-info">
-    <div class="pd-sticky-name">{{ product.name }}</div>
-    <div class="pd-sticky-price">
+    <div class="pd-sticky-name" id="pdStickyName">{{ product.name }}</div>
+    <div class="pd-sticky-price" id="pdStickyPrice">
       {% if variants %}
       ৳{{ variants[0].price|int }}{% if variants[0].original_price %}<span class="orig">৳{{ variants[0].original_price|int }}</span>{% endif %}
       {% else %}
@@ -405,10 +394,10 @@
     const label = pill ? pill.textContent.trim() : '';
     const price = pill ? parseFloat(pill.dataset.price) : {{ product.price }};
     const name = '{{ product.name|replace("'","\\'") }}' + (label ? ' – ' + label : '');
-    addToCart({{ product.id }}, name, price, '{{ product.image }}', '{{ product.category.name }}');
+    addToCart({{ product.id }}, name, price, '{{ image_url(product.image) }}', '{{ product.category.name }}');
   ">Add to Cart</button>
   {% else %}
-  <button class="pd-sticky-addbtn" onclick="addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ product.image }}','{{ product.category.name }}')">Add to Cart</button>
+  <button class="pd-sticky-addbtn" onclick="addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ image_url(product.image) }}','{{ product.category.name }}')">Add to Cart</button>
   {% endif %}
 </div>
 {% endif %}
@@ -477,19 +466,41 @@ function selectVariant(btn) {
       saveEl.style.display = 'none';
     }
   }
+  syncStickyBar();
 }
+
+// Sticky bar always mirrors this exact page's own name/price elements —
+// never a separately-baked value that could drift out of sync on variant change.
+function syncStickyBar() {
+  const nameSrc  = document.querySelector('.pd-name');
+  const priceSrc = document.getElementById('pdPriceDisplay');
+  const origSrc  = document.getElementById('pdOrigPrice');
+  const stickyName  = document.getElementById('pdStickyName');
+  const stickyPrice = document.getElementById('pdStickyPrice');
+  if (stickyName && nameSrc) stickyName.textContent = nameSrc.textContent.trim();
+  if (stickyPrice && priceSrc) {
+    let html = priceSrc.textContent;
+    if (origSrc && origSrc.style.display !== 'none' && origSrc.textContent.trim()) {
+      html += ' <span class="orig">' + origSrc.textContent + '</span>';
+    }
+    stickyPrice.innerHTML = html;
+  }
+}
+document.addEventListener('DOMContentLoaded', syncStickyBar);
 
 function shareProduct() {
   const url   = window.location.href;
   const title = '{{ product.name|replace("'", "\\'") }} – Bohubrihi Organics';
-  const btn   = document.querySelector('.pd-share-btn');
+  const btn   = document.querySelector('.pd-share-icon-btn');
   if (navigator.share) {
     navigator.share({ title, url });
   } else {
     navigator.clipboard.writeText(url).then(() => {
       const orig = btn.innerHTML;
-      btn.textContent = '✓ Link copied!';
-      setTimeout(() => { btn.innerHTML = orig; }, 2000);
+      const origLabel = btn.getAttribute('aria-label');
+      btn.innerHTML = '✓';
+      btn.setAttribute('aria-label', 'Link copied!');
+      setTimeout(() => { btn.innerHTML = orig; btn.setAttribute('aria-label', origLabel); }, 2000);
     });
   }
 }
