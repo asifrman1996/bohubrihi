@@ -6,6 +6,9 @@ from werkzeug.utils import secure_filename
 from datetime import datetime
 import os, re, json, hashlib, sys
 
+from dotenv import load_dotenv
+load_dotenv()
+
 try:
     from slack_sdk import WebClient as SlackClient
     from slack_sdk.errors import SlackApiError
@@ -283,42 +286,61 @@ def allowed_file(filename):
 SUPABASE_URL = os.environ.get('SUPABASE_URL', '').strip()
 SUPABASE_KEY = os.environ.get('SUPABASE_KEY', '').strip()
 SUPABASE_BUCKET = 'product-images'
+SUPABASE_MARKER = f'/object/public/{SUPABASE_BUCKET}/'
+
+R2_ACCOUNT_ID = os.environ.get('R2_ACCOUNT_ID', '').strip()
+R2_ACCESS_KEY_ID = os.environ.get('R2_ACCESS_KEY_ID', '').strip()
+R2_SECRET_ACCESS_KEY = os.environ.get('R2_SECRET_ACCESS_KEY', '').strip()
+R2_BUCKET = os.environ.get('R2_BUCKET', '').strip()
+R2_ENDPOINT_URL = os.environ.get('R2_ENDPOINT_URL', '').strip()
+R2_PUBLIC_URL = os.environ.get('R2_PUBLIC_URL', '').strip().rstrip('/')
 
 
 def _log(msg):
-    print(f"[SupabaseStorage] {msg}", file=sys.stderr, flush=True)
+    print(f"[Storage] {msg}", file=sys.stderr, flush=True)
 
 
+# Kept only so images still hosted on Supabase (pre-migration) can be
+# looked up by image_url()/delete_uploaded_image() below. New uploads go to R2.
 supabase_client = None
 if SUPABASE_URL and SUPABASE_KEY:
-    _log(f"SUPABASE_URL set ({SUPABASE_URL[:30]}...), SUPABASE_KEY set (len={len(SUPABASE_KEY)})")
     try:
         from supabase import create_client
         supabase_client = create_client(SUPABASE_URL, SUPABASE_KEY)
-        _log(f"Client created OK. Target bucket: '{SUPABASE_BUCKET}'")
-        try:
-            buckets = supabase_client.storage.list_buckets()
-            bucket_names = [b.name for b in buckets]
-            _log(f"Buckets visible to this key: {bucket_names}")
-            if SUPABASE_BUCKET not in bucket_names:
-                _log(f"WARNING: bucket '{SUPABASE_BUCKET}' not found in the list above. "
-                     f"Check it exists in Supabase and the name matches exactly (case-sensitive).")
-        except Exception as e:
-            _log(f"WARNING: could not list buckets to verify '{SUPABASE_BUCKET}' exists "
-                 f"({type(e).__name__}: {e}). Uploads will still be attempted.")
+        _log(f"Supabase client created OK (legacy bucket '{SUPABASE_BUCKET}').")
     except Exception as e:
         import traceback
-        _log(f"ERROR: failed to create client, falling back to local uploads. "
-             f"{type(e).__name__}: {e}")
+        _log(f"ERROR: failed to create Supabase client. {type(e).__name__}: {e}")
         traceback.print_exc(file=sys.stderr)
         supabase_client = None
+
+r2_client = None
+if R2_ACCOUNT_ID and R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY and R2_BUCKET and R2_ENDPOINT_URL and R2_PUBLIC_URL:
+    try:
+        import boto3
+        from botocore.client import Config
+        r2_client = boto3.client(
+            's3',
+            endpoint_url=R2_ENDPOINT_URL,
+            aws_access_key_id=R2_ACCESS_KEY_ID,
+            aws_secret_access_key=R2_SECRET_ACCESS_KEY,
+            config=Config(signature_version='s3v4'),
+            region_name='auto',
+        )
+        _log(f"R2 client created OK. Target bucket: '{R2_BUCKET}'")
+    except Exception as e:
+        import traceback
+        _log(f"ERROR: failed to create R2 client, falling back to local uploads. "
+             f"{type(e).__name__}: {e}")
+        traceback.print_exc(file=sys.stderr)
+        r2_client = None
 else:
-    missing = []
-    if not SUPABASE_URL:
-        missing.append('SUPABASE_URL')
-    if not SUPABASE_KEY:
-        missing.append('SUPABASE_KEY')
-    _log(f"Not configured (missing env var(s): {', '.join(missing)}). Using local static/uploads/.")
+    missing = [name for name, val in [
+        ('R2_ACCOUNT_ID', R2_ACCOUNT_ID), ('R2_ACCESS_KEY_ID', R2_ACCESS_KEY_ID),
+        ('R2_SECRET_ACCESS_KEY', R2_SECRET_ACCESS_KEY), ('R2_BUCKET', R2_BUCKET),
+        ('R2_ENDPOINT_URL', R2_ENDPOINT_URL), ('R2_PUBLIC_URL', R2_PUBLIC_URL),
+    ] if not val]
+    _log(f"R2 not configured (missing env var(s): {', '.join(missing)}). Using local static/uploads/.")
 
 
 def _unique_filename(original_filename):
@@ -328,54 +350,64 @@ def _unique_filename(original_filename):
 
 
 def save_uploaded_image(file_storage):
-    """Upload an image to Supabase Storage and return its public URL.
-    Returns '' if Supabase is not configured or the upload fails."""
+    """Upload an image to R2 and return its public URL.
+    Returns '' if R2 is not configured or the upload fails."""
     if not file_storage or not file_storage.filename or not allowed_file(file_storage.filename):
         return ''
     filename = _unique_filename(file_storage.filename)
 
-    if not supabase_client:
-        _log(f"Cannot save '{filename}': Supabase not configured (missing SUPABASE_URL/SUPABASE_KEY).")
+    if not r2_client:
+        _log(f"Cannot save '{filename}': R2 not configured.")
         return ''
 
     try:
         file_bytes = file_storage.read()
         content_type = file_storage.mimetype or 'application/octet-stream'
         _log(f"Uploading '{filename}' ({len(file_bytes)} bytes, {content_type}) "
-             f"to bucket '{SUPABASE_BUCKET}'...")
-        supabase_client.storage.from_(SUPABASE_BUCKET).upload(
-            filename, file_bytes, {'content-type': content_type}
-        )
-        url = supabase_client.storage.from_(SUPABASE_BUCKET).get_public_url(filename)
+             f"to R2 bucket '{R2_BUCKET}'...")
+        r2_client.put_object(Bucket=R2_BUCKET, Key=filename, Body=file_bytes, ContentType=content_type)
+        url = f'{R2_PUBLIC_URL}/{filename}'
         _log(f"Upload OK: {url}")
         return url
     except Exception as e:
         import traceback
-        _log(f"ERROR: upload failed for '{filename}' in bucket '{SUPABASE_BUCKET}'. "
+        _log(f"ERROR: upload failed for '{filename}' in R2 bucket '{R2_BUCKET}'. "
              f"{type(e).__name__}: {e}")
         traceback.print_exc(file=sys.stderr)
         return ''
 
 
 def delete_uploaded_image(image_value):
-    """Delete a previously saved image, whether it's a Supabase public URL or a local filename."""
+    """Delete a previously saved image: an R2 public URL, a legacy Supabase
+    public URL, or a local filename."""
     if not image_value:
         return
-    if image_value.startswith('http://') or image_value.startswith('https://'):
-        if not supabase_client:
-            _log(f"Can't delete remote image '{image_value}': no client configured.")
+    if R2_PUBLIC_URL and image_value.startswith(R2_PUBLIC_URL + '/'):
+        if not r2_client:
+            _log(f"Can't delete R2 image '{image_value}': no client configured.")
             return
         try:
-            marker = f'/object/public/{SUPABASE_BUCKET}/'
-            if marker in image_value:
-                path = image_value.split(marker, 1)[1]
+            key = image_value[len(R2_PUBLIC_URL) + 1:]
+            r2_client.delete_object(Bucket=R2_BUCKET, Key=key)
+            _log(f"Deleted '{key}' from R2 bucket '{R2_BUCKET}'.")
+        except Exception as e:
+            import traceback
+            _log(f"ERROR: R2 delete failed for '{image_value}'. {type(e).__name__}: {e}")
+            traceback.print_exc(file=sys.stderr)
+    elif image_value.startswith('http://') or image_value.startswith('https://'):
+        if not supabase_client:
+            _log(f"Can't delete remote image '{image_value}': no legacy Supabase client configured.")
+            return
+        try:
+            if SUPABASE_MARKER in image_value:
+                path = image_value.split(SUPABASE_MARKER, 1)[1]
                 supabase_client.storage.from_(SUPABASE_BUCKET).remove([path])
-                _log(f"Deleted '{path}' from bucket '{SUPABASE_BUCKET}'.")
+                _log(f"Deleted '{path}' from legacy Supabase bucket '{SUPABASE_BUCKET}'.")
             else:
                 _log(f"WARNING: '{image_value}' doesn't match expected bucket path, skipping delete.")
         except Exception as e:
             import traceback
-            _log(f"ERROR: delete failed for '{image_value}'. {type(e).__name__}: {e}")
+            _log(f"ERROR: Supabase delete failed for '{image_value}'. {type(e).__name__}: {e}")
             traceback.print_exc(file=sys.stderr)
     else:
         local_path = os.path.join(app.config['UPLOAD_FOLDER'], image_value)
@@ -388,21 +420,21 @@ def image_url(image):
     if not image:
         return ''
     if image.startswith('http://') or image.startswith('https://'):
+        if R2_PUBLIC_URL and SUPABASE_MARKER in image:
+            # Pre-migration DB rows still hold Supabase URLs; every file was
+            # copied to R2 under the same key, so translate on read instead
+            # of rewriting the database.
+            filename = image.split(SUPABASE_MARKER, 1)[1]
+            return f'{R2_PUBLIC_URL}/{filename}'
         return image
     return url_for('static', filename='uploads/' + image)
 
 
 @app.template_global()
 def sized_image_url(image, width=None, quality=None):
-    url = image_url(image)
-    if url and 'supabase.co/storage' in url and (width or quality):
-        params = []
-        if width:
-            params.append(f'width={width}')
-        if quality:
-            params.append(f'quality={quality}')
-        url += '?' + '&'.join(params)
-    return url
+    # R2 has no built-in resize transform (unlike Supabase's ?width=&quality=).
+    # Serving full-size images until Cloudflare Image Resizing is wired up.
+    return image_url(image)
 
 
 def admin_required(f):
@@ -1100,7 +1132,7 @@ def admin_settings():
                     cache.clear()
                     flash('Logo updated successfully!', 'success')
                 else:
-                    flash('Upload failed. Check Supabase is configured and the file is a valid image (PNG, JPG, WEBP).', 'error')
+                    flash('Upload failed. Check R2 storage is configured and the file is a valid image (PNG, JPG, WEBP).', 'error')
             else:
                 flash('Please select an image file.', 'error')
     total_products = Product.query.count()
@@ -1528,7 +1560,7 @@ def admin_upload_product_image(pid):
     f = request.files.get('image')
     url = save_uploaded_image(f)
     if not url:
-        return jsonify({'success': False, 'error': 'Upload failed — check Supabase configuration'})
+        return jsonify({'success': False, 'error': 'Upload failed — check R2 configuration'})
     is_primary = count == 0
     img = ProductImage(product_id=pid, image_url=url, sort_order=count, is_primary=is_primary)
     db.session.add(img)
