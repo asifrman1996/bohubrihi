@@ -89,6 +89,128 @@
     </div>
   </div>
 
+  <!-- Hero Slide 2 -->
+  <div class="admin-form-card" style="margin-top:24px; max-width:100%;">
+    <h3 style="font-size:.95rem; font-weight:700; color:var(--navy); margin-bottom:18px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+      🖼️ Hero Slide 2 <span style="font-weight:400; color:var(--muted);">(optional)</span>
+    </h3>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+
+      <div class="form-group" style="grid-column:1/-1;">
+        <label>Headline</label>
+        <input type="text" name="hero_headline_2"
+               value="{{ settings.hero_headline_2 }}"
+               placeholder="e.g. Radiant Skin, Naturally">
+      </div>
+
+      <div class="form-group" style="grid-column:1/-1;">
+        <label>Sub-headline</label>
+        <input type="text" name="hero_subheadline_2"
+               value="{{ settings.hero_subheadline_2 }}"
+               placeholder="e.g. Discover our best-selling bundles.">
+      </div>
+
+      <div class="form-group">
+        <label>Button Text</label>
+        <input type="text" name="hero_button_text_2"
+               value="{{ settings.hero_button_text_2 }}"
+               placeholder="e.g. Shop Bundles">
+      </div>
+
+      <div class="form-group">
+        <label>Button Link</label>
+        <input type="text" name="hero_button_link_2"
+               value="{{ settings.hero_button_link_2 }}"
+               placeholder="e.g. /shop">
+      </div>
+
+      <div class="form-group" style="grid-column:1/-1;">
+        <label>Hero Image</label>
+        {% if settings.hero_image_url_2 %}
+        <div class="current-img-wrap">
+          <img src="{{ image_url(settings.hero_image_url_2) }}"
+               style="width:120px; height:70px; border-radius:8px; object-fit:cover;">
+          <span style="font-size:.85rem; color:var(--muted);">Current image — upload to replace or edit the URL below</span>
+        </div>
+        {% endif %}
+        <div style="display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; margin-bottom:8px;">
+          <input type="text" name="hero_image_url_2"
+                 value="{{ settings.hero_image_url_2 }}"
+                 placeholder="Paste a CDN image URL…">
+          <span style="color:var(--muted); font-size:.82rem; white-space:nowrap;">or upload:</span>
+        </div>
+        <input type="file" name="hero_image_file_2" accept="image/*" id="heroImgInput2"
+               style="padding:10px; background:#f8fafc; border:2px dashed var(--border); border-radius:8px; width:100%;">
+        <p style="font-size:.76rem; color:var(--muted); margin:6px 0 0; font-style:italic;">JPG, PNG or WebP · Min 1920×700px · Max 5MB · 16:9 landscape ratio required</p>
+        <div id="heroImgPreview2" style="display:none; margin-top:10px; border-radius:8px; overflow:hidden; max-width:200px;">
+          <img id="heroPreviewImg2" src="" alt="Preview">
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Hero Slide 3 -->
+  <div class="admin-form-card" style="margin-top:24px; max-width:100%;">
+    <h3 style="font-size:.95rem; font-weight:700; color:var(--navy); margin-bottom:18px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+      🖼️ Hero Slide 3 <span style="font-weight:400; color:var(--muted);">(optional)</span>
+    </h3>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+
+      <div class="form-group" style="grid-column:1/-1;">
+        <label>Headline</label>
+        <input type="text" name="hero_headline_3"
+               value="{{ settings.hero_headline_3 }}"
+               placeholder="e.g. Made with Love in Bangladesh">
+      </div>
+
+      <div class="form-group" style="grid-column:1/-1;">
+        <label>Sub-headline</label>
+        <input type="text" name="hero_subheadline_3"
+               value="{{ settings.hero_subheadline_3 }}"
+               placeholder="e.g. 100% natural ingredients, zero compromises.">
+      </div>
+
+      <div class="form-group">
+        <label>Button Text</label>
+        <input type="text" name="hero_button_text_3"
+               value="{{ settings.hero_button_text_3 }}"
+               placeholder="e.g. Explore Now">
+      </div>
+
+      <div class="form-group">
+        <label>Button Link</label>
+        <input type="text" name="hero_button_link_3"
+               value="{{ settings.hero_button_link_3 }}"
+               placeholder="e.g. /shop">
+      </div>
+
+      <div class="form-group" style="grid-column:1/-1;">
+        <label>Hero Image</label>
+        {% if settings.hero_image_url_3 %}
+        <div class="current-img-wrap">
+          <img src="{{ image_url(settings.hero_image_url_3) }}"
+               style="width:120px; height:70px; border-radius:8px; object-fit:cover;">
+          <span style="font-size:.85rem; color:var(--muted);">Current image — upload to replace or edit the URL below</span>
+        </div>
+        {% endif %}
+        <div style="display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; margin-bottom:8px;">
+          <input type="text" name="hero_image_url_3"
+                 value="{{ settings.hero_image_url_3 }}"
+                 placeholder="Paste a CDN image URL…">
+          <span style="color:var(--muted); font-size:.82rem; white-space:nowrap;">or upload:</span>
+        </div>
+        <input type="file" name="hero_image_file_3" accept="image/*" id="heroImgInput3"
+               style="padding:10px; background:#f8fafc; border:2px dashed var(--border); border-radius:8px; width:100%;">
+        <p style="font-size:.76rem; color:var(--muted); margin:6px 0 0; font-style:italic;">JPG, PNG or WebP · Min 1920×700px · Max 5MB · 16:9 landscape ratio required</p>
+        <div id="heroImgPreview3" style="display:none; margin-top:10px; border-radius:8px; overflow:hidden; max-width:200px;">
+          <img id="heroPreviewImg3" src="" alt="Preview">
+        </div>
+      </div>
+
+    </div>
+  </div>
+
   <!-- Social Media Links -->
   <div class="admin-form-card" style="margin-top:24px; max-width:100%;">
     <h3 style="font-size:.95rem; font-weight:700; color:var(--navy); margin-bottom:18px; padding-bottom:12px; border-bottom:1px solid var(--border);">
@@ -126,5 +248,7 @@
 
 <script>
 initCropperInput('heroImgInput', 'heroPreviewImg', 'heroImgPreview', 16/9, false);
+initCropperInput('heroImgInput2', 'heroPreviewImg2', 'heroImgPreview2', 16/9, false);
+initCropperInput('heroImgInput3', 'heroPreviewImg3', 'heroImgPreview3', 16/9, false);
 </script>
 {% endblock %}

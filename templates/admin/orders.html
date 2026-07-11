@@ -10,7 +10,7 @@
   {% endfor %}
 </div>
 
-<div class="admin-table-wrap">
+<div class="admin-table-wrap orders-table-wrap">
   <div class="admin-table-header">
     <h3>{{ orders|length }} Order{% if orders|length != 1 %}s{% endif %}</h3>
   </div>
@@ -32,18 +32,26 @@
       {% for o in orders %}
       {% set sc = {'pending':'yellow','confirmed':'blue','shipped':'purple','delivered':'green','cancelled':'red'} %}
       <tr>
-        <td><strong>#{{ o.id }}</strong></td>
-        <td>{{ o.customer_name }}</td>
-        <td>{{ o.customer_phone }}</td>
-        <td>{{ o.city }}</td>
-        <td style="color:var(--muted); font-size:.85rem;">{{ o.items|length }} item(s)</td>
-        <td style="font-weight:700; color:var(--teal-dark);">৳{{ o.total|int }}</td>
-        <td><span class="badge badge-{{ sc.get(o.status,'yellow') }}">{{ o.status|title }}</span></td>
-        <td style="color:var(--muted); font-size:.85rem;">{{ o.created_at.strftime('%d %b %Y') }}</td>
-        <td><a href="{{ url_for('admin_order_detail', oid=o.id) }}" class="btn-sm btn-navy">View</a></td>
+        <td data-label="Order #"><strong>#{{ o.id }}</strong></td>
+        <td data-label="Customer">{{ o.customer_name }}</td>
+        <td data-label="Phone">{{ o.customer_phone }}</td>
+        <td data-label="City">{{ o.city }}</td>
+        <td data-label="Items" style="color:var(--muted); font-size:.85rem;">{{ o.items|length }} item(s)</td>
+        <td data-label="Total" style="font-weight:700; color:var(--teal-dark);">৳{{ o.total|int }}</td>
+        <td data-label="Status"><span class="badge badge-{{ sc.get(o.status,'yellow') }}">{{ o.status|title }}</span></td>
+        <td data-label="Date" style="color:var(--muted); font-size:.85rem;">{{ o.created_at.strftime('%d %b %Y') }}</td>
+        <td data-label="">
+          <div style="display:flex; gap:6px; justify-content:flex-end;">
+            <a href="{{ url_for('admin_order_detail', oid=o.id) }}" class="btn-sm btn-navy">View</a>
+            <form method="POST" action="{{ url_for('admin_delete_order', oid=o.id) }}"
+                  onsubmit="return confirm('Delete order #{{ o.id }}? This cannot be undone.')">
+              <button type="submit" class="btn-sm" style="background:#dc2626; color:#fff; border:none;">🗑️</button>
+            </form>
+          </div>
+        </td>
       </tr>
       {% else %}
-      <tr>
+      <tr class="empty-row">
         <td colspan="9" style="text-align:center; color:var(--muted); padding:48px;">
           No orders found.
         </td>

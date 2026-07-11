@@ -629,6 +629,65 @@ button { cursor: pointer; border: none; }
   }
   .hero__content { align-items: center; text-align: center; }
 }
+
+/* ── Hero Carousel ───────────────────────────────────────────── */
+.hero-carousel {
+  position: relative;
+  overflow: hidden;
+}
+.hero-carousel-track {
+  display: flex;
+  transition: transform .6s var(--ease, ease);
+}
+.hero-carousel-track .hero-slide {
+  flex: 0 0 100%;
+  min-width: 100%;
+}
+.hero-carousel-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 44px; height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255,255,255,.18);
+  color: #fff;
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(4px);
+  transition: background .2s;
+}
+.hero-carousel-arrow:hover { background: rgba(255,255,255,.32); }
+.hero-carousel-prev { left: 20px; }
+.hero-carousel-next { right: 20px; }
+.hero-carousel-dots {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+}
+.hero-carousel-dot {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255,255,255,.45);
+  cursor: pointer;
+  padding: 0;
+  transition: background .2s, transform .2s;
+}
+.hero-carousel-dot.active { background: #fff; transform: scale(1.2); }
+@media (max-width: 640px) {
+  .hero-carousel-arrow { width: 36px; height: 36px; font-size: 1.3rem; }
+  .hero-carousel-prev { left: 10px; }
+  .hero-carousel-next { right: 10px; }
+}
+
 .btn {
   display: inline-flex; align-items: center; gap: var(--sp-1);
   padding: 0.75rem 2rem; border-radius: 100px;

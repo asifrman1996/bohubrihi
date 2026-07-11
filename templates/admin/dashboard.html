@@ -22,7 +22,7 @@
   <div class="stat-card sc-navy">
     <div class="stat-card-top"><div class="stat-icon-box">🛒</div></div>
     <div class="stat-value">{{ total_orders }}</div>
-    <div class="stat-label">Total Orders</div>
+    <div class="stat-label">Active Orders</div>
   </div>
 
   <div class="stat-card sc-amber">
@@ -164,7 +164,16 @@
               </td>
               <td style="color:var(--muted);font-size:.85rem;">{{ o.customer_phone }}</td>
               <td style="font-weight:700;color:var(--navy);">৳{{ o.total|int }}</td>
-              <td><span class="badge badge-{{ sc.get(o.status,'yellow') }}">{{ o.status|title }}</span></td>
+              <td>
+                <form method="POST" action="{{ url_for('admin_update_order_status', oid=o.id) }}">
+                  <select name="status" class="status-select ss-{{ sc.get(o.status,'yellow') }}"
+                          onchange="this.className='status-select ss-' + ({'pending':'yellow','confirmed':'blue','shipped':'purple','delivered':'green','cancelled':'red'}[this.value]); this.form.submit()">
+                    {% for s in ['pending','confirmed','shipped','delivered','cancelled'] %}
+                    <option value="{{ s }}" {% if o.status == s %}selected{% endif %}>{{ s|title }}</option>
+                    {% endfor %}
+                  </select>
+                </form>
+              </td>
               <td style="color:var(--muted);font-size:.82rem;white-space:nowrap;">{{ o.created_at.strftime('%d %b %Y') }}</td>
               <td><a href="{{ url_for('admin_order_detail', oid=o.id) }}" class="btn-sm btn-ghost" style="padding:4px 10px;">View</a></td>
             </tr>

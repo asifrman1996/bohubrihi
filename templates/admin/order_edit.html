@@ -1,0 +1,191 @@
+{% extends 'admin/base.html' %}
+{% block title %}Edit Order #{{ order.id }} – Admin{% endblock %}
+{% block page_title %}Edit Order #{{ order.id }}{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:16px;">
+  <a href="{{ url_for('admin_order_detail', oid=order.id) }}" style="color:var(--teal); font-size:.9rem;">← Back to Order #{{ order.id }}</a>
+</div>
+
+<form method="POST" id="orderEditForm">
+  <div class="order-detail-grid">
+
+    <div class="order-detail-main">
+      <div class="admin-form-card" style="max-width:100%;">
+        <h3 style="font-size:.95rem; font-weight:700; color:var(--navy); margin-bottom:18px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+          🛒 Order Items
+        </h3>
+
+        <div id="orderItemsList" style="display:flex; flex-direction:column; gap:10px; margin-bottom:20px;"></div>
+
+        <div style="display:grid; grid-template-columns:1fr 100px auto; gap:10px; align-items:end; background:#f8fafc; padding:14px; border-radius:10px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Add Product / Bundle</label>
+            <select id="addItemSelect">
+              <option value="">— Select an item —</option>
+              {% if all_products %}
+              <optgroup label="Products">
+                {% for p in all_products %}
+                <option value="product-{{ p.id }}">{{ p.name }} · ৳{{ p.price|int }}</option>
+                {% endfor %}
+              </optgroup>
+              {% endif %}
+              {% if all_bundles %}
+              <optgroup label="Bundles">
+                {% for b in all_bundles %}
+                <option value="bundle-{{ b.id }}">{{ b.name }} · ৳{{ b.price|int }}</option>
+                {% endfor %}
+              </optgroup>
+              {% endif %}
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Qty</label>
+            <input type="number" id="addItemQty" value="1" min="1">
+          </div>
+          <button type="button" class="btn btn-teal" onclick="addOrderItem()">+ Add Item</button>
+        </div>
+      </div>
+
+      <div class="admin-form-card" style="max-width:100%; margin-top:20px;">
+        <h3 style="font-size:.95rem; font-weight:700; color:var(--navy); margin-bottom:18px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+          👤 Customer & Delivery
+        </h3>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" name="customer_name" value="{{ order.customer_name }}">
+          </div>
+          <div class="form-group">
+            <label>Phone</label>
+            <input type="text" name="customer_phone" value="{{ order.customer_phone }}">
+          </div>
+          <div class="form-group" style="grid-column:1/-1;">
+            <label>Email</label>
+            <input type="email" name="customer_email" value="{{ order.customer_email }}">
+          </div>
+          <div class="form-group" style="grid-column:1/-1;">
+            <label>Address</label>
+            <textarea name="address">{{ order.address }}</textarea>
+          </div>
+          <div class="form-group">
+            <label>City</label>
+            <input type="text" name="city" value="{{ order.city }}">
+          </div>
+          <div class="form-group">
+            <label>Delivery Fee (৳)</label>
+            <input type="number" name="delivery_fee" id="deliveryFeeInput" value="{{ delivery_fee|int }}" min="0" step="1">
+          </div>
+          <div class="form-group" style="grid-column:1/-1;">
+            <label>Notes</label>
+            <textarea name="notes">{{ order.notes }}</textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="order-detail-sidebar">
+      <div style="background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:24px;">
+        <h4 style="color:var(--navy); margin-bottom:16px;">🧾 Order Total</h4>
+        <div style="display:flex; justify-content:space-between; font-size:.9rem; color:var(--muted); margin-bottom:8px;">
+          <span>Items Subtotal</span><span id="itemsSubtotalDisplay">৳0</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:.9rem; color:var(--muted); margin-bottom:12px;">
+          <span>Delivery Fee</span><span id="deliveryFeeDisplay">৳0</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-weight:800; font-size:1.15rem; color:var(--teal-dark); border-top:1px solid var(--border); padding-top:12px; margin-bottom:20px;">
+          <span>Total</span><span id="orderTotalDisplay">৳0</span>
+        </div>
+        <input type="hidden" name="items_json" id="itemsJsonInput">
+        <button type="submit" class="btn btn-teal" style="width:100%; justify-content:center;">💾 Save Changes</button>
+        <a href="{{ url_for('admin_order_detail', oid=order.id) }}" class="btn" style="width:100%; justify-content:center; background:#e2e8f0; color:var(--navy); margin-top:10px;">Cancel</a>
+      </div>
+    </div>
+
+  </div>
+</form>
+
+<script>
+const PRODUCT_OPTIONS = {{ product_options | tojson }};
+const BUNDLE_OPTIONS  = {{ bundle_options | tojson }};
+let orderItems = {{ order.items | tojson }};
+
+function findOption(type, id) {
+  const list = type === 'bundle' ? BUNDLE_OPTIONS : PRODUCT_OPTIONS;
+  return list.find(o => o.id === id);
+}
+
+function renderOrderItems() {
+  const wrap = document.getElementById('orderItemsList');
+  if (orderItems.length === 0) {
+    wrap.innerHTML = '<div style="color:var(--muted); font-size:.9rem; padding:12px 0;">No items in this order.</div>';
+  } else {
+    wrap.innerHTML = orderItems.map((item, idx) => `
+      <div style="display:grid; grid-template-columns:1fr 80px 100px 40px; gap:10px; align-items:center; padding:10px 12px; background:#f8fafc; border-radius:8px;">
+        <div style="font-weight:600; color:var(--navy);">${item.name}${item.type === 'bundle' ? ' <span style=\\'color:var(--muted); font-weight:400; font-size:.8rem;\\'>(Bundle)</span>' : ''}</div>
+        <input type="number" min="1" value="${item.qty}" style="width:70px; padding:6px 8px; border:1.5px solid var(--border); border-radius:6px;"
+               onchange="updateOrderItemQty(${idx}, this.value)">
+        <div style="text-align:right; font-weight:700; color:var(--teal-dark);">৳${(item.price * item.qty).toFixed(0)}</div>
+        <button type="button" onclick="removeOrderItem(${idx})" title="Remove"
+                style="border:none; background:none; color:#dc2626; cursor:pointer; font-size:1.05rem;">🗑</button>
+      </div>
+    `).join('');
+  }
+  recalcTotals();
+}
+
+function updateOrderItemQty(idx, qty) {
+  qty = Math.max(1, parseInt(qty, 10) || 1);
+  orderItems[idx].qty = qty;
+  renderOrderItems();
+}
+
+function removeOrderItem(idx) {
+  orderItems.splice(idx, 1);
+  renderOrderItems();
+}
+
+function addOrderItem() {
+  const select = document.getElementById('addItemSelect');
+  const qtyInput = document.getElementById('addItemQty');
+  const val = select.value;
+  if (!val) return;
+  const [type, idStr] = val.split('-');
+  const id = parseInt(idStr, 10);
+  const qty = Math.max(1, parseInt(qtyInput.value, 10) || 1);
+  const opt = findOption(type, id);
+  if (!opt) return;
+
+  const existing = orderItems.find(i => i.id === id && (i.type || 'product') === type);
+  if (existing) {
+    existing.qty += qty;
+  } else {
+    orderItems.push({ id: opt.id, name: opt.name, price: opt.price, image: opt.image, type: type, qty: qty });
+  }
+  select.value = '';
+  qtyInput.value = 1;
+  renderOrderItems();
+}
+
+function recalcTotals() {
+  const subtotal = orderItems.reduce((s, i) => s + i.price * i.qty, 0);
+  const delivery = parseFloat(document.getElementById('deliveryFeeInput').value) || 0;
+  document.getElementById('itemsSubtotalDisplay').textContent = '৳' + subtotal.toFixed(0);
+  document.getElementById('deliveryFeeDisplay').textContent = '৳' + delivery.toFixed(0);
+  document.getElementById('orderTotalDisplay').textContent = '৳' + (subtotal + delivery).toFixed(0);
+  document.getElementById('itemsJsonInput').value = JSON.stringify(orderItems);
+}
+
+document.getElementById('deliveryFeeInput').addEventListener('input', recalcTotals);
+document.getElementById('orderEditForm').addEventListener('submit', function (e) {
+  if (orderItems.length === 0) {
+    e.preventDefault();
+    alert('Order must have at least one item.');
+    return;
+  }
+  document.getElementById('itemsJsonInput').value = JSON.stringify(orderItems);
+});
+
+renderOrderItems();
+</script>
+{% endblock %}

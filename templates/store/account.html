@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% block title %}My Account – Bohubrihi{% endblock %}
+
+{% block content %}
+<div style="background:var(--navy); padding:28px 0; margin-bottom:0;">
+  <div class="container">
+    <h1 style="color:#fff; font-size:1.8rem; font-weight:800;">👤 My Account</h1>
+  </div>
+</div>
+
+<div class="container" style="padding-top:36px; padding-bottom:60px;">
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+    <div style="background:{{ '#fee2e2' if cat == 'error' else '#dcfce7' }}; color:{{ '#991b1b' if cat == 'error' else '#166534' }}; padding:10px 14px; border-radius:8px; margin-bottom:20px; font-size:.87rem;">
+      {{ msg }}
+    </div>
+    {% endfor %}
+  {% endwith %}
+
+  <div style="background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:24px; margin-bottom:24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
+    <div>
+      <div style="font-weight:700; font-size:1.1rem; color:var(--navy);">{{ user.name }}</div>
+      <div style="color:var(--muted); font-size:.9rem;">{{ user.email }}</div>
+      <div style="color:var(--muted); font-size:.8rem; margin-top:4px;">Member since {{ user.created_at.strftime('%d %b %Y') }}</div>
+    </div>
+    <a href="{{ url_for('store_logout') }}" style="color:var(--teal); font-weight:600; font-size:.9rem;">Logout →</a>
+  </div>
+
+  <h3 class="form-section-title" style="border:none; padding-bottom:0;">🧾 Order History</h3>
+
+  {% if orders %}
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    {% set sc = {'pending':'#f59e0b','confirmed':'#3b82f6','shipped':'#8b5cf6','delivered':'#22c55e','cancelled':'#ef4444'} %}
+    {% for o in orders %}
+    <div style="background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <div style="font-weight:700; color:var(--navy);">Order #{{ o.id }}</div>
+        <div style="color:var(--muted); font-size:.85rem;">{{ o.created_at.strftime('%d %b %Y') }} · {{ o.items|length }} item(s)</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:16px;">
+        <span style="font-weight:700; color:var(--teal-dark);">৳{{ o.total|int }}</span>
+        <span style="background:{{ sc.get(o.status,'#f59e0b') }}; color:#fff; padding:4px 12px; border-radius:100px; font-size:.78rem; font-weight:600;">{{ o.status|title }}</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div style="background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:40px; text-align:center; color:var(--muted);">
+    You haven't placed any orders yet. <a href="{{ url_for('shop') }}" style="color:var(--teal); font-weight:600;">Start shopping →</a>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

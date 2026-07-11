@@ -10,7 +10,10 @@
       "PowerShell(Get-Process *)",
       "Bash(python *)",
       "Bash(Start-Process *)",
-      "PowerShell(Start-Process python -ArgumentList \"app.py\" -WorkingDirectory \"C:\\\\Projects\\\\bohubrihi\" -WindowStyle Hidden; Start-Sleep -Seconds 2; Start-Process \"http://127.0.0.1:5000/admin\")"
+      "PowerShell(Start-Process python -ArgumentList \"app.py\" -WorkingDirectory \"C:\\\\Projects\\\\bohubrihi\" -WindowStyle Hidden; Start-Sleep -Seconds 2; Start-Process \"http://127.0.0.1:5000/admin\")",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push *)"
     ]
   }
 }

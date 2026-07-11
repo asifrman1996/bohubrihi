@@ -4,7 +4,9 @@ from flask_caching import Cache
 from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
 from datetime import datetime
-import os, re, json, hashlib, sys
+import os, re, json, hashlib, sys, smtplib
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -151,10 +153,19 @@ class Order(db.Model):
     status = db.Column(db.String(50), default='pending')
     notes = db.Column(db.Text, default='')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
 
     @property
     def items(self):
         return json.loads(self.items_json)
+
+
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), nullable=False)
+    email = db.Column(db.String(200), nullable=False, unique=True)
+    password_hash = db.Column(db.String(200), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 class SiteSetting(db.Model):
@@ -247,6 +258,12 @@ class ProductImage(db.Model):
 SLACK_BOT_TOKEN = os.environ.get('SLACK_BOT_TOKEN', '')
 SLACK_CHANNEL   = 'C0B2PQWLSR4'
 
+SMTP_HOST     = os.environ.get('SMTP_HOST', '').strip()
+SMTP_PORT     = os.environ.get('SMTP_PORT', '').strip()
+SMTP_USER     = os.environ.get('SMTP_USER', '').strip()
+SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD', '').strip()
+SMTP_FROM     = os.environ.get('SMTP_FROM', '').strip()
+
 
 def notify_slack_order(order, items):
     if not SlackClient:
@@ -282,6 +299,72 @@ def notify_slack_order(order, items):
         print(f"Slack: order #{order.id} notification sent", file=sys.stderr)
     except Exception as e:
         print(f"Slack error for order #{order.id}: {e}", file=sys.stderr)
+
+
+def send_order_confirmation_email(order, items):
+    if not (SMTP_HOST and SMTP_PORT and SMTP_USER and SMTP_PASSWORD and SMTP_FROM):
+        print("Email: SMTP env vars not fully configured, skipping confirmation email", file=sys.stderr)
+        return
+    try:
+        rows = "".join(
+            f"<tr>"
+            f"<td style='padding:8px 12px; border-bottom:1px solid #e2e8f0;'>{item['name']}</td>"
+            f"<td style='padding:8px 12px; border-bottom:1px solid #e2e8f0; text-align:center;'>{item['qty']}</td>"
+            f"<td style='padding:8px 12px; border-bottom:1px solid #e2e8f0; text-align:right;'>৳{item['price']:.0f}</td>"
+            f"</tr>"
+            for item in items
+        )
+        html = f"""
+        <div style="font-family:Arial,sans-serif; max-width:600px; margin:0 auto; color:#1e293b;">
+          <div style="background:#134e4a; padding:24px; text-align:center;">
+            <h1 style="color:#fff; margin:0; font-size:1.4rem;">Bohubrihi Organics</h1>
+          </div>
+          <div style="padding:24px;">
+            <h2 style="font-size:1.15rem; margin-top:0;">Thank you, {order.customer_name}!</h2>
+            <p>Your order <strong>#{order.id}</strong> has been received and is being processed.</p>
+            <table style="width:100%; border-collapse:collapse; margin:16px 0;">
+              <thead>
+                <tr style="background:#f0fdfa;">
+                  <th style="padding:8px 12px; text-align:left;">Item</th>
+                  <th style="padding:8px 12px; text-align:center;">Qty</th>
+                  <th style="padding:8px 12px; text-align:right;">Price</th>
+                </tr>
+              </thead>
+              <tbody>{rows}</tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="2" style="padding:10px 12px; text-align:right; font-weight:700;">Amount Due (COD)</td>
+                  <td style="padding:10px 12px; text-align:right; font-weight:700; color:#134e4a;">৳{order.total:.0f}</td>
+                </tr>
+              </tfoot>
+            </table>
+            <h3 style="font-size:1rem; margin-bottom:6px;">Delivery Address</h3>
+            <p style="margin:0; color:#475569;">{order.address}<br>{order.city}<br>{order.customer_phone}</p>
+          </div>
+          <div style="background:#f8fafc; padding:16px 24px; text-align:center; font-size:.82rem; color:#64748b;">
+            Bohubrihi Organic Skincare &middot; Cash on Delivery across Bangladesh
+          </div>
+        </div>
+        """
+        msg = MIMEMultipart('alternative')
+        msg['Subject'] = f"Order #{order.id} Confirmed — Bohubrihi Organics"
+        msg['From'] = SMTP_FROM
+        msg['To'] = order.customer_email
+        msg.attach(MIMEText(html, 'html'))
+
+        port = int(SMTP_PORT)
+        if port == 465:
+            with smtplib.SMTP_SSL(SMTP_HOST, port) as server:
+                server.login(SMTP_USER, SMTP_PASSWORD)
+                server.sendmail(SMTP_FROM, [order.customer_email], msg.as_string())
+        else:
+            with smtplib.SMTP(SMTP_HOST, port) as server:
+                server.starttls()
+                server.login(SMTP_USER, SMTP_PASSWORD)
+                server.sendmail(SMTP_FROM, [order.customer_email], msg.as_string())
+        print(f"Email: confirmation sent for order #{order.id} to {order.customer_email}", file=sys.stderr)
+    except Exception as e:
+        print(f"Email error for order #{order.id}: {e}", file=sys.stderr)
 
 
 def allowed_file(filename):
@@ -442,6 +525,14 @@ def sized_image_url(image, width=None, quality=None):
     return image_url(image)
 
 
+def hash_password(pw):
+    return hashlib.sha256(pw.encode()).hexdigest()
+
+
+def check_password(pw, h):
+    return hash_password(pw) == h
+
+
 def admin_required(f):
     from functools import wraps
     @wraps(f)
@@ -456,6 +547,10 @@ SETTING_KEYS = [
     'announcement_text', 'announcement_active',
     'hero_headline', 'hero_subheadline', 'hero_button_text',
     'hero_button_link', 'hero_image_url',
+    'hero_headline_2', 'hero_subheadline_2', 'hero_button_text_2',
+    'hero_button_link_2', 'hero_image_url_2',
+    'hero_headline_3', 'hero_subheadline_3', 'hero_button_text_3',
+    'hero_button_link_3', 'hero_image_url_3',
     'social_facebook', 'social_instagram', 'social_tiktok', 'social_youtube',
 ]
 
@@ -666,9 +761,12 @@ def checkout():
             total=total,
             notes=request.form.get('notes', '')
         )
+        if session.get('user_id'):
+            order.user_id = session['user_id']
         db.session.add(order)
         db.session.commit()
         notify_slack_order(order, items)
+        send_order_confirmation_email(order, items)
         return redirect(url_for('order_success', oid=order.id))
     orig_prices = {}
     for p in Product.query.with_entities(Product.id, Product.price, Product.original_price).all():
@@ -759,6 +857,68 @@ def order_success(oid):
     return render_template('store/order_success.html', order=order)
 
 
+@app.route('/register', methods=['GET', 'POST'])
+def store_register():
+    if session.get('user_id'):
+        return redirect(url_for('store_account'))
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()
+        email = request.form.get('email', '').strip().lower()
+        password = request.form.get('password', '')
+        confirm_password = request.form.get('confirm_password', '')
+        if not name or not email or not password:
+            flash('Please fill in all fields.', 'error')
+        elif password != confirm_password:
+            flash('Passwords do not match.', 'error')
+        elif len(password) < 6:
+            flash('Password must be at least 6 characters.', 'error')
+        elif User.query.filter_by(email=email).first():
+            flash('An account with this email already exists.', 'error')
+        else:
+            user = User(name=name, email=email, password_hash=hash_password(password))
+            db.session.add(user)
+            db.session.commit()
+            session['user_id'] = user.id
+            flash(f'Welcome, {user.name}!', 'success')
+            return redirect(url_for('store_account'))
+    return render_template('store/register.html')
+
+
+@app.route('/login', methods=['GET', 'POST'])
+def store_login():
+    if session.get('user_id'):
+        return redirect(url_for('store_account'))
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip().lower()
+        password = request.form.get('password', '')
+        user = User.query.filter_by(email=email).first()
+        if user and check_password(password, user.password_hash):
+            session['user_id'] = user.id
+            next_url = request.form.get('next') or url_for('store_account')
+            return redirect(next_url)
+        flash('Invalid email or password.', 'error')
+    next_url = request.args.get('next', '')
+    return render_template('store/login.html', next_url=next_url)
+
+
+@app.route('/logout')
+def store_logout():
+    session.pop('user_id', None)
+    return redirect(url_for('index'))
+
+
+@app.route('/account')
+def store_account():
+    if not session.get('user_id'):
+        return redirect(url_for('store_login', next=url_for('store_account')))
+    user = User.query.get(session['user_id'])
+    if not user:
+        session.pop('user_id', None)
+        return redirect(url_for('store_login'))
+    orders = Order.query.filter_by(user_id=user.id).order_by(Order.created_at.desc()).all()
+    return render_template('store/account.html', user=user, orders=orders)
+
+
 # ─── Admin Routes ─────────────────────────────────────────────────────────────
 
 @app.route('/admin/login', methods=['GET', 'POST'])
@@ -785,9 +945,11 @@ def admin_logout():
 @admin_required
 def admin_dashboard():
     total_products = Product.query.count()
-    total_orders   = Order.query.count()
+    total_orders   = Order.query.filter(Order.status != 'cancelled').count()
     pending_orders = Order.query.filter_by(status='pending').count()
-    revenue        = db.session.query(db.func.sum(Order.total)).scalar() or 0
+    revenue        = db.session.query(db.func.sum(Order.total)) \
+                                .filter(Order.status.in_(['confirmed', 'shipped', 'delivered'])) \
+                                .scalar() or 0
     status_filter  = request.args.get('status', '')
     q = Order.query.filter_by(status=status_filter) if status_filter else Order.query
     orders = q.order_by(Order.created_at.desc()).limit(15).all()
@@ -918,7 +1080,48 @@ def admin_orders():
 @admin_required
 def admin_order_detail(oid):
     order = Order.query.get_or_404(oid)
-    return render_template('admin/order_detail.html', order=order)
+    items_subtotal = sum(item['price'] * item['qty'] for item in order.items)
+    delivery_fee = order.total - items_subtotal
+    return render_template('admin/order_detail.html', order=order,
+                           items_subtotal=items_subtotal, delivery_fee=delivery_fee)
+
+
+@app.route('/admin/orders/<int:oid>/edit', methods=['GET', 'POST'])
+@admin_required
+def admin_edit_order(oid):
+    order = Order.query.get_or_404(oid)
+    all_products = Product.query.filter_by(in_stock=True).order_by(Product.name).all()
+    all_bundles = Bundle.query.filter_by(in_stock=True).order_by(Bundle.name).all()
+    if request.method == 'POST':
+        items_json = request.form.get('items_json', '[]')
+        try:
+            items = json.loads(items_json)
+            if not items:
+                flash('Order must have at least one item.', 'error')
+                return redirect(url_for('admin_edit_order', oid=oid))
+            order.items_json = items_json
+            order.total = sum(i['price'] * i['qty'] for i in items) + float(request.form.get('delivery_fee', 0))
+            order.customer_name = request.form.get('customer_name', order.customer_name)
+            order.customer_phone = request.form.get('customer_phone', order.customer_phone)
+            order.customer_email = request.form.get('customer_email', order.customer_email)
+            order.address = request.form.get('address', order.address)
+            order.city = request.form.get('city', order.city)
+            order.notes = request.form.get('notes', order.notes)
+            db.session.commit()
+            flash('Order updated.', 'success')
+            return redirect(url_for('admin_order_detail', oid=oid))
+        except Exception as e:
+            flash(f'Error updating order: {e}', 'error')
+    items_subtotal = sum(i['price'] * i['qty'] for i in order.items)
+    delivery_fee = order.total - items_subtotal
+    product_options = [{'id': p.id, 'name': p.name, 'price': p.price, 'image': p.image, 'type': 'product'}
+                       for p in all_products]
+    bundle_options = [{'id': b.id, 'name': b.name, 'price': b.price, 'image': b.image, 'type': 'bundle'}
+                      for b in all_bundles]
+    return render_template('admin/order_edit.html', order=order,
+                           items_subtotal=items_subtotal, delivery_fee=delivery_fee,
+                           all_products=all_products, all_bundles=all_bundles,
+                           product_options=product_options, bundle_options=bundle_options)
 
 
 @app.route('/admin/orders/<int:oid>/status', methods=['POST'])
@@ -928,7 +1131,17 @@ def admin_update_order_status(oid):
     order.status = request.form['status']
     db.session.commit()
     flash('Order status updated.', 'success')
-    return redirect(url_for('admin_order_detail', oid=oid))
+    return redirect(request.referrer or url_for('admin_order_detail', oid=oid))
+
+
+@app.route('/admin/orders/<int:oid>/delete', methods=['POST'])
+@admin_required
+def admin_delete_order(oid):
+    order = Order.query.get_or_404(oid)
+    db.session.delete(order)
+    db.session.commit()
+    flash(f'Order #{oid} deleted.', 'success')
+    return redirect(url_for('admin_orders'))
 
 
 @app.route('/admin/reviews')
@@ -1162,8 +1375,9 @@ def admin_site_settings_general():
         for key in SETTING_KEYS:
             if key == 'announcement_active':
                 value = '1' if request.form.get(key) else '0'
-            elif key == 'hero_image_url':
-                f = request.files.get('hero_image_file')
+            elif key in ('hero_image_url', 'hero_image_url_2', 'hero_image_url_3'):
+                suffix = key[len('hero_image_url'):]
+                f = request.files.get('hero_image_file' + suffix)
                 if f and f.filename:
                     uploaded = save_uploaded_image(f)
                     value = uploaded if uploaded else request.form.get(key, '').strip()
@@ -1629,8 +1843,15 @@ def admin_reorder_product_images(pid):
 with app.app_context():
     db.create_all()
     with db.engine.connect() as conn:
-        conn.execute(db.text("ALTER TABLE product ADD COLUMN IF NOT EXISTS short_description TEXT;"))
-        conn.commit()
+        for stmt in [
+            'ALTER TABLE product ADD COLUMN short_description TEXT',
+            'ALTER TABLE "order" ADD COLUMN user_id INTEGER',
+        ]:
+            try:
+                conn.execute(db.text(stmt))
+                conn.commit()
+            except Exception:
+                conn.rollback()
     seed_data()
     _seed_pages()
     _seed_product_faqs()

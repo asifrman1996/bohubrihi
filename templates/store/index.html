@@ -4,19 +4,107 @@
 {% block content %}
 
 <!-- ── Hero ─────────────────────────────────────────────────────── -->
-{% set _hero_img = get_setting('hero_image_url') %}
-<section class="hero"{% if _hero_img %} style="background-image:url('{{ image_url(_hero_img) }}')"{% endif %}>
+{% set _slides = [] %}
+{% for _sfx in ['', '_2', '_3'] %}
+  {% set _headline = get_setting('hero_headline' + _sfx) %}
+  {% set _img = get_setting('hero_image_url' + _sfx) %}
+  {% if _headline or _img %}
+    {% set _ = _slides.append({
+      'headline': _headline or (('Pure Nature,<br>Beautiful Skin') if not _sfx else ''),
+      'sub': get_setting('hero_subheadline' + _sfx) or (('Handcrafted organic skincare made with the finest natural ingredients. No chemicals, no compromises.') if not _sfx else ''),
+      'btn_text': get_setting('hero_button_text' + _sfx) or (('Shop Now') if not _sfx else ''),
+      'btn_link': get_setting('hero_button_link' + _sfx) or url_for('shop'),
+      'img': _img,
+    }) %}
+  {% endif %}
+{% endfor %}
+{% if not _slides %}
+  {% set _ = _slides.append({
+    'headline': 'Pure Nature,<br>Beautiful Skin',
+    'sub': 'Handcrafted organic skincare made with the finest natural ingredients. No chemicals, no compromises.',
+    'btn_text': 'Shop Now', 'btn_link': url_for('shop'), 'img': '',
+  }) %}
+{% endif %}
+
+{% if _slides|length == 1 %}
+{% set slide = _slides[0] %}
+<section class="hero"{% if slide.img %} style="background-image:url('{{ image_url(slide.img) }}')"{% endif %}>
   <div class="hero__inner">
     <div class="hero__content">
       <p class="eyebrow">100% Natural &nbsp;·&nbsp; Handcrafted in Bangladesh</p>
-      <h1 class="hero__title">{{ (get_setting('hero_headline') or 'Pure Nature,<br>Beautiful Skin') | safe }}</h1>
-      <p class="hero__sub">{{ get_setting('hero_subheadline') or 'Handcrafted organic skincare made with the finest natural ingredients. No chemicals, no compromises.' }}</p>
-      <a href="{{ get_setting('hero_button_link') or url_for('shop') }}" class="btn btn--primary">
-        {{ get_setting('hero_button_text') or 'Shop Now' }}
-      </a>
+      <h1 class="hero__title">{{ slide.headline | safe }}</h1>
+      <p class="hero__sub">{{ slide.sub }}</p>
+      <a href="{{ slide.btn_link }}" class="btn btn--primary">{{ slide.btn_text }}</a>
     </div>
   </div>
 </section>
+{% else %}
+<section class="hero-carousel" id="heroCarousel">
+  <div class="hero-carousel-track" id="heroCarouselTrack">
+    {% for slide in _slides %}
+    <div class="hero hero-slide"{% if slide.img %} style="background-image:url('{{ image_url(slide.img) }}')"{% endif %}>
+      <div class="hero__inner">
+        <div class="hero__content">
+          <p class="eyebrow">100% Natural &nbsp;·&nbsp; Handcrafted in Bangladesh</p>
+          <h1 class="hero__title">{{ slide.headline | safe }}</h1>
+          <p class="hero__sub">{{ slide.sub }}</p>
+          <a href="{{ slide.btn_link }}" class="btn btn--primary">{{ slide.btn_text }}</a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <button type="button" class="hero-carousel-arrow hero-carousel-prev" id="heroPrevBtn" aria-label="Previous slide">‹</button>
+  <button type="button" class="hero-carousel-arrow hero-carousel-next" id="heroNextBtn" aria-label="Next slide">›</button>
+  <div class="hero-carousel-dots" id="heroCarouselDots">
+    {% for slide in _slides %}
+    <button type="button" class="hero-carousel-dot{% if loop.first %} active{% endif %}" data-index="{{ loop.index0 }}" aria-label="Go to slide {{ loop.index }}"></button>
+    {% endfor %}
+  </div>
+</section>
+<script>
+(function () {
+  var carousel = document.getElementById('heroCarousel');
+  var track    = document.getElementById('heroCarouselTrack');
+  var dots     = document.querySelectorAll('.hero-carousel-dot');
+  var prevBtn  = document.getElementById('heroPrevBtn');
+  var nextBtn  = document.getElementById('heroNextBtn');
+  if (!carousel || !track) return;
+
+  var count   = track.children.length;
+  var index   = 0;
+  var timer   = null;
+
+  function goTo(i) {
+    index = (i + count) % count;
+    track.style.transform = 'translateX(-' + (index * 100) + '%)';
+    dots.forEach(function (d, di) { d.classList.toggle('active', di === index); });
+  }
+  function next() { goTo(index + 1); }
+  function prev() { goTo(index - 1); }
+
+  function startAuto() {
+    stopAuto();
+    timer = setInterval(next, 5000);
+  }
+  function stopAuto() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+
+  nextBtn.addEventListener('click', function () { next(); startAuto(); });
+  prevBtn.addEventListener('click', function () { prev(); startAuto(); });
+  dots.forEach(function (d) {
+    d.addEventListener('click', function () { goTo(parseInt(d.dataset.index, 10)); startAuto(); });
+  });
+  carousel.addEventListener('mouseenter', stopAuto);
+  carousel.addEventListener('mouseleave', startAuto);
+
+  goTo(0);
+  startAuto();
+})();
+</script>
+{% endif %}
 
 <!-- ── Trust Strip ────────────────────────────────────────────────── -->
 <div class="homepage-trust-strip">
