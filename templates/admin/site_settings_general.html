@@ -241,6 +241,25 @@
     </div>
   </div>
 
+  <!-- Visitor tracking -->
+  <div class="admin-form-card" style="margin-top:24px; max-width:100%;">
+    <h3 style="font-size:.95rem; font-weight:700; color:var(--navy); margin-bottom:18px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+      📊 Visitor tracking
+    </h3>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+      <div class="form-group">
+        <label>Microsoft Clarity project ID</label>
+        <input type="text" name="clarity_id" value="{{ settings.clarity_id }}" pattern="[A-Za-z0-9]+" title="Letters and numbers only"
+               placeholder="Leave blank to keep recordings off">
+      </div>
+      <div class="form-group">
+        <label>Google Search Console code</label>
+        <input type="text" name="google_verification" value="{{ settings.google_verification }}" pattern="[A-Za-z0-9_\-]+" title="Only the code, not the whole tag"
+               placeholder="The code from Google's HTML tag">
+      </div>
+    </div>
+  </div>
+
   <div style="margin-top:20px;">
     <button type="submit" class="btn btn-teal">💾 Save Settings</button>
   </div>

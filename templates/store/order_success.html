@@ -1,35 +1,36 @@
 {% extends 'base.html' %}
-{% block title %}Order Placed – Bohubrihi{% endblock %}
-
+{% from 'store/_cards.html' import taka with context %}
+{% block title %}{{ T('অর্ডার হয়েছে', 'Order placed') }} | Bohubrihi Organics{% endblock %}
 {% block content %}
-<div class="container">
-  <div class="success-box">
-    <div class="success-icon">🎉</div>
-    <h2>Order Placed Successfully!</h2>
-    <p>Thank you, <strong>{{ order.customer_name }}</strong>!</p>
-    <p class="order-id">Order #{{ order.id }}</p>
-    <p style="margin-top:12px;">We've received your order and will contact you at <strong>{{ order.customer_phone }}</strong> to confirm delivery.</p>
-    <div style="background:#f0fdfa; border-radius:12px; padding:20px; margin:24px 0; text-align:left;">
-      <h4 style="color:var(--navy); margin-bottom:12px;">Order Details</h4>
-      {% for item in order.items %}
-      <div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border); font-size:.9rem;">
-        <span>{{ item.name }} × {{ item.qty }}</span>
-        <span style="font-weight:700;">৳{{ (item.price * item.qty)|int }}</span>
-      </div>
-      {% endfor %}
-      <div style="display:flex; justify-content:space-between; padding-top:12px; font-weight:800; font-size:1rem;">
-        <span>Amount Due (Cash on Delivery)</span>
-        <span style="color:var(--teal-dark);">৳{{ order.total|int }}</span>
-      </div>
-    </div>
-    <a href="{{ url_for('shop') }}" class="btn btn--primary" style="display:inline-flex;">Continue Shopping</a>
+{% set subtotal = namespace(n=0) %}{% for i in order['items'] %}{% set subtotal.n = subtotal.n + i.price * i.qty %}{% endfor %}
+<div class="wrap page narrow" data-clarity-mask="true">
+  <h1>{{ T('ধন্যবাদ', 'Thank you') }}, {{ order.customer_name }}!</h1>
+  <p>{% if lang == 'bn' %}আপনার অর্ডার <b>#{{ order.id }}</b> আমরা পেয়েছি। পার্সেল পাঠানোর আগে <b>{{ order.customer_phone }}</b> নম্বরে যোগাযোগ করে কনফার্ম করব।{% else %}We have your order <b>#{{ order.id }}</b>. Before we send the parcel we'll contact you on <b>{{ order.customer_phone }}</b> to confirm.{% endif %}</p>
+  <p>{{ T('নম্বরটা ভুল হলে', 'Wrong number?') }} <a href="https://m.me/bohubrihicosmeticsofficial1908" target="_blank" rel="noopener">{{ T('মেসেঞ্জারে জানান', 'Tell us on Messenger') }}</a>{{ T('।', '.') }}</p>
+  <div class="summary">
+    {% for item in order['items'] %}<p><span>{{ show_name(item.name) }} × {{ item.qty }}</span><b>{{ taka(item.price * item.qty) }}</b></p>{% endfor %}
+    <dl><div><dt>{{ T('ডেলিভারি, চার্জসহ', 'Delivery, with charges') }}</dt><dd>{{ taka(order.total - subtotal.n) }}</dd></div><div class="grand"><dt>{{ T('পার্সেল পেয়ে দেবেন', 'To pay on delivery') }}</dt><dd>{{ taka(order.total) }}</dd></div></dl>
   </div>
+  <a class="btn" href="{{ url_for('shop') }}">{{ T('আরও প্রোডাক্ট দেখুন', 'See more products') }}</a>
+  <button type="button" class="btn soft" data-install hidden>{{ T('ফোনে অ্যাপের মতো রাখুন', 'Keep it on your phone like an app') }}</button>
 </div>
 {% endblock %}
-
 {% block scripts %}
 <script>
-  // Clear cart after successful order
-  localStorage.removeItem('bbCart');
+  cart = [];
+  saveCart();
+  // For next time, on this phone only: the details typed at checkout, and what was ordered.
+  const typed = sessionStorage.getItem('bbMe');
+  if (typed) localStorage.setItem('bbMe', typed);
+  sessionStorage.removeItem('bbMe');
+  sessionStorage.removeItem('bbSuggested');
+  localStorage.setItem('bbLastItems', JSON.stringify({{ order['items']|tojson }}));
+  // Once per order, even if this page is opened again.
+  if (localStorage.getItem('bbLastOrder') !== '{{ order.id }}') {
+    localStorage.setItem('bbLastOrder', '{{ order.id }}');
+    const items = {{ order['items']|tojson }};
+    trackItems('purchase', items, 'Purchase',
+      { transaction_id: '{{ order.id }}', shipping: {{ order.total }} - items.reduce((sum, i) => sum + i.price * i.qty, 0) }, { eventID: 'order-{{ order.id }}' });
+  }
 </script>
 {% endblock %}

@@ -1,334 +1,96 @@
 {% extends 'base.html' %}
-{% block title %}Bohubrihi – Natural Organic Skincare Bangladesh{% endblock %}
+{% from 'store/_cards.html' import product_card, set_card, taka, shots, shot_view with context %}
+{% block title %}{{ T('বহুব্রীহি অর্গানিকস | বাংলাদেশে তৈরি ত্বক, চুল আর শরীরের যত্ন', 'Bohubrihi Organics | Skin, hair and body care made in Bangladesh') }}{% endblock %}
+
+{% block head %}<script type="application/ld+json">{{ seo.shop_data([get_setting('social_facebook'), get_setting('social_instagram'), get_setting('social_tiktok'), get_setting('social_youtube')])|tojson }}</script>{% endblock %}
 
 {% block content %}
-
-<!-- ── Hero ─────────────────────────────────────────────────────── -->
-{% set _slides = [] %}
-{% for _sfx in ['', '_2', '_3'] %}
-  {% set _headline = get_setting('hero_headline' + _sfx) %}
-  {% set _img = get_setting('hero_image_url' + _sfx) %}
-  {% if _headline or _img %}
-    {% set _ = _slides.append({
-      'headline': _headline or (('Pure Nature,<br>Beautiful Skin') if not _sfx else ''),
-      'sub': get_setting('hero_subheadline' + _sfx) or (('Handcrafted organic skincare made with the finest natural ingredients. No chemicals, no compromises.') if not _sfx else ''),
-      'btn_text': get_setting('hero_button_text' + _sfx) or (('Shop Now') if not _sfx else ''),
-      'btn_link': get_setting('hero_button_link' + _sfx) or url_for('shop'),
-      'img': _img,
-    }) %}
-  {% endif %}
-{% endfor %}
-{% if not _slides %}
-  {% set _ = _slides.append({
-    'headline': 'Pure Nature,<br>Beautiful Skin',
-    'sub': 'Handcrafted organic skincare made with the finest natural ingredients. No chemicals, no compromises.',
-    'btn_text': 'Shop Now', 'btn_link': url_for('shop'), 'img': '',
-  }) %}
-{% endif %}
-
-{% if _slides|length == 1 %}
-{% set slide = _slides[0] %}
-<section class="hero"{% if slide.img %} style="background-image:url('{{ image_url(slide.img) }}')"{% endif %}>
-  <div class="hero__inner">
-    <div class="hero__content">
-      <p class="eyebrow">100% Natural &nbsp;·&nbsp; Handcrafted in Bangladesh</p>
-      <h1 class="hero__title">{{ slide.headline | safe }}</h1>
-      <p class="hero__sub">{{ slide.sub }}</p>
-      <a href="{{ slide.btn_link }}" class="btn btn--primary">{{ slide.btn_text }}</a>
-    </div>
-  </div>
-</section>
-{% else %}
-<section class="hero-carousel" id="heroCarousel">
-  <div class="hero-carousel-track" id="heroCarouselTrack">
-    {% for slide in _slides %}
-    <div class="hero hero-slide"{% if slide.img %} style="background-image:url('{{ image_url(slide.img) }}')"{% endif %}>
-      <div class="hero__inner">
-        <div class="hero__content">
-          <p class="eyebrow">100% Natural &nbsp;·&nbsp; Handcrafted in Bangladesh</p>
-          <h1 class="hero__title">{{ slide.headline | safe }}</h1>
-          <p class="hero__sub">{{ slide.sub }}</p>
-          <a href="{{ slide.btn_link }}" class="btn btn--primary">{{ slide.btn_text }}</a>
-        </div>
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-  <button type="button" class="hero-carousel-arrow hero-carousel-prev" id="heroPrevBtn" aria-label="Previous slide">‹</button>
-  <button type="button" class="hero-carousel-arrow hero-carousel-next" id="heroNextBtn" aria-label="Next slide">›</button>
-  <div class="hero-carousel-dots" id="heroCarouselDots">
-    {% for slide in _slides %}
-    <button type="button" class="hero-carousel-dot{% if loop.first %} active{% endif %}" data-index="{{ loop.index0 }}" aria-label="Go to slide {{ loop.index }}"></button>
-    {% endfor %}
-  </div>
-</section>
-<script>
-(function () {
-  var carousel = document.getElementById('heroCarousel');
-  var track    = document.getElementById('heroCarouselTrack');
-  var dots     = document.querySelectorAll('.hero-carousel-dot');
-  var prevBtn  = document.getElementById('heroPrevBtn');
-  var nextBtn  = document.getElementById('heroNextBtn');
-  if (!carousel || !track) return;
-
-  var count   = track.children.length;
-  var index   = 0;
-  var timer   = null;
-
-  function goTo(i) {
-    index = (i + count) % count;
-    track.style.transform = 'translateX(-' + (index * 100) + '%)';
-    dots.forEach(function (d, di) { d.classList.toggle('active', di === index); });
-  }
-  function next() { goTo(index + 1); }
-  function prev() { goTo(index - 1); }
-
-  function startAuto() {
-    stopAuto();
-    timer = setInterval(next, 5000);
-  }
-  function stopAuto() {
-    if (timer) clearInterval(timer);
-    timer = null;
-  }
-
-  nextBtn.addEventListener('click', function () { next(); startAuto(); });
-  prevBtn.addEventListener('click', function () { prev(); startAuto(); });
-  dots.forEach(function (d) {
-    d.addEventListener('click', function () { goTo(parseInt(d.dataset.index, 10)); startAuto(); });
-  });
-  carousel.addEventListener('mouseenter', stopAuto);
-  carousel.addEventListener('mouseleave', startAuto);
-
-  goTo(0);
-  startAuto();
-})();
-</script>
-{% endif %}
-
-<!-- ── Trust Strip ────────────────────────────────────────────────── -->
-<div class="homepage-trust-strip">
-  <span class="trust-marquee">100% ORGANIC &nbsp;·&nbsp; NO CHEMICALS &nbsp;·&nbsp; CRUELTY FREE &nbsp;·&nbsp; MADE IN BANGLADESH &nbsp;&nbsp;&nbsp;&nbsp; 100% ORGANIC &nbsp;·&nbsp; NO CHEMICALS &nbsp;·&nbsp; CRUELTY FREE &nbsp;·&nbsp; MADE IN BANGLADESH &nbsp;&nbsp;&nbsp;&nbsp;</span>
-</div>
-
-{% if featured_bundles %}
-<!-- ── Bundle Deals ───────────────────────────────────────────────── -->
-<section class="bundle-deals-section">
-  <div class="container">
-    <div class="section-header">
-      <h2 class="section-title"><span>Bundle</span> Deals</h2>
-      <a href="{{ url_for('shop') }}" class="see-all">See all →</a>
-    </div>
-    <div class="product-grid">
-      {% for b in featured_bundles %}
-      <div class="card card--bundle">
-        <a href="{{ url_for('bundle_detail', bid=b.id) }}" class="card__media">
-          {% if b.image %}
-            <img src="{{ sized_image_url(b.image, 400, 80) }}" alt="{{ b.name }}" loading="lazy">
-          {% else %}
-            <div class="product-img-placeholder">
-              <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#C8A0AC" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/>
-                <polyline points="21 15 16 10 5 21"/>
-              </svg>
-            </div>
-          {% endif %}
-          {% if b.is_deal %}<span class="badge-deal">Bundle Deal</span>{% endif %}
-          {% if b.savings > 0 %}<span class="badge-savings">Save ৳{{ b.savings|int }}</span>{% endif %}
-        </a>
-        <div class="card__body">
-          <div class="card__meta eyebrow">Bundle · {{ b.items|length }} item{{ 's' if b.items|length != 1 }}</div>
-          <a href="{{ url_for('bundle_detail', bid=b.id) }}" class="card__title">{{ b.name }}</a>
-          {% if b.description %}<div class="product-desc">{{ b.description | truncate(100, True, '…') }}</div>{% endif %}
-          <div class="product-footer">
-            <div class="price-wrap">
-              <span class="card__price">৳{{ b.price|int }}</span>
-              {% if b.original_price > b.price %}<span class="original-price">{{ b.original_price|int }}</span>{% endif %}
-            </div>
-            <button class="add-cart-btn" onclick="addToCart({{ b.id }}, '{{ b.name|replace("'", "\\'") }}', {{ b.price }}, '{{ image_url(b.image) }}', 'Bundle', 'bundle')">+ Add</button>
-          </div>
-        </div>
-      </div>
-      {% endfor %}
-    </div>
-  </div>
-</section>
-{% endif %}
-
-<!-- ── Featured Products ──────────────────────────────────────────── -->
-<section class="section" id="featured">
-  <div class="container">
-    <div class="section-header">
-      <h2 class="section-title"><span>Featured</span> Products</h2>
-      <a href="{{ url_for('shop') }}" class="see-all">See all →</a>
-    </div>
-    <div class="product-grid">
-      {% for p in featured %}
-      <div class="card">
-        <a href="{{ url_for('product_detail', pid=p.id) }}" class="card__media">
-          {% if p.image %}
-            <img src="{{ sized_image_url(p.image, 400, 80) }}" alt="{{ p.name }}"{% if not loop.first %} loading="lazy"{% endif %}>
-          {% else %}
-            <div class="product-img-placeholder">
-              <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#C8A0AC" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/>
-                <polyline points="21 15 16 10 5 21"/>
-              </svg>
-            </div>
-          {% endif %}
-          {% if p.original_price %}<span class="badge-sale">SALE</span>{% endif %}
-          <span class="badge-feat">Featured</span>
-        </a>
-        <div class="card__body">
-          <div class="card__meta eyebrow">{{ p.category.name }}</div>
-          <a href="{{ url_for('product_detail', pid=p.id) }}" class="card__title">{{ p.name }}</a>
-          {% if p.weight %}<div class="product-weight">{{ p.weight }}</div>{% endif %}
-          {% if p.short_description %}<div class="product-desc">{{ p.short_description }}</div>{% endif %}
-          <div class="product-footer">
-            <div class="price-wrap">
-              {% if p.variants %}
-                <span class="card__price">From ৳{{ p.variants|map(attribute='price')|min|int }}</span>
-              {% else %}
-                <span class="card__price">৳{{ p.price|int }}</span>
-                {% if p.original_price %}<span class="original-price">{{ p.original_price|int }}</span>{% endif %}
-              {% endif %}
-            </div>
-            {% if p.variants %}
-              <a href="{{ url_for('product_detail', pid=p.id) }}" class="add-cart-btn">Select</a>
-            {% else %}
-              <button class="add-cart-btn" onclick="addToCart({{ p.id }}, '{{ p.name|replace("'", "\\'") }}', {{ p.price }}, '{{ image_url(p.image) }}', '{{ p.category.name }}')">+ Add</button>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-      {% endfor %}
-    </div>
-    <div class="shop-all-cta">
-      <a href="{{ url_for('shop') }}">Shop All Products <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a>
-    </div>
-  </div>
-</section>
-
-{% if testimonials %}
-<!-- ── Testimonials ───────────────────────────────────────────────── -->
-<section class="testimonials-section">
-  <div class="container">
-    <div class="section-header">
-      <h2 class="section-title">What Our <span>Customers</span> Say</h2>
-    </div>
-    <div class="testimonials-carousel" id="testimonialsCarousel">
-      <div class="testimonials-track" id="testimonialsTrack">
-        {% for t in testimonials %}
-        <div class="testimonial-card">
-          <div class="testimonial-stars">
-            {% for i in range(t.star_rating) %}★{% endfor %}{% for i in range(5 - t.star_rating) %}<span style="opacity:.3;">★</span>{% endfor %}
-          </div>
-          <p class="testimonial-text">"{{ t.review_text }}"</p>
-          <div class="testimonial-author">
-            {% if t.customer_photo %}
-            <img class="testimonial-photo" src="{{ sized_image_url(t.customer_photo, 100, 70) }}" alt="{{ t.customer_name }}" loading="lazy">
-            {% else %}
-            <div class="testimonial-photo testimonial-photo-placeholder">{{ t.customer_name[0].upper() }}</div>
-            {% endif %}
-            <span class="testimonial-name">{{ t.customer_name }}</span>
-          </div>
-        </div>
+<section class="hero">
+  <div class="hero-in">
+    <h1>{{ T('আজ কিসের যত্ন নেবেন?', 'What needs care today?') }}</h1>
+    <p class="hero-sub">{{ T('সমস্যাটা বেছে নিন, মানানসই প্রোডাক্টগুলো একসাথে দেখে নিন।', 'Pick a concern and see the products that suit it.') }}</p>
+    <div class="picker">
+      <div class="tabs" role="tablist" aria-label="{{ T('কোন অংশের যত্ন', 'Choose an area') }}">
+        {% for slug, bn, en in storefront.CONCERN_GROUPS %}
+        <button role="tab" class="t-{{ storefront.GROUP_TINT[slug] }}" id="tab-{{ slug }}" aria-controls="panel-{{ slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}"{% if not loop.first %} tabindex="-1"{% endif %}><span>{{ T(bn, en) }}</span></button>
         {% endfor %}
       </div>
-      <div class="testimonials-dots" id="testimonialsDots"></div>
+      {% for slug, bn, en in storefront.CONCERN_GROUPS %}
+      <div class="t-{{ storefront.GROUP_TINT[slug] }}" role="tabpanel" id="panel-{{ slug }}" aria-labelledby="tab-{{ slug }}"{% if not loop.first %} hidden{% endif %}>
+        <div class="chips">
+        {% for c in storefront.CONCERNS if c.group == slug %}
+        <a href="{{ url_for('shop', concern=c.slug) }}"><span>{{ T(c.bn, c.en) }}</span></a>
+        {% endfor %}
+        </div>
+        <div class="trio">{% for p in hero[slug] %}
+          <a href="{{ url_for('product_detail', pid=p.id) }}"><img src="{{ sized_image_url(p.image, 440) }}" alt="" width="440" height="440" loading="lazy"><span>{{ show_name(p.name) }}<b>{{ taka(p.price) }}</b></span></a>{% endfor %}
+        </div>
+      </div>
+      {% endfor %}
     </div>
   </div>
+  {# The photo changes with the tab. #}
+  <div class="hero-pics">
+    <picture><source media="(max-width: 959px)" srcset="{{ url_for('static', filename='img/range_b-phone.webp') }}"><img data-with="panel-hair" src="{{ url_for('static', filename='img/range_b.webp') }}" alt="{{ T('পাথরের ট্রেতে বহুব্রীহি হেয়ার অয়েল, শিমারিং ক্রিম আর কোজিক সাবান', 'Bohubrihi hair oil, shimmering cream and kojic soap on a stone tray') }}" width="1100" height="1467" fetchpriority="high"></picture>
+    <picture><source media="(max-width: 959px)" srcset="{{ url_for('static', filename='img/range_a-phone.webp') }}"><img data-with="panel-face" src="{{ url_for('static', filename='img/range_a.webp') }}" alt="{{ T('পাথরের ট্রেতে বহুব্রীহি সানস্ক্রিন, অয়েল কন্ট্রোল ফেসওয়াশ আর জাফরান জেল', 'Bohubrihi sunscreen, oil control face wash and saffron gel on a stone tray') }}" width="1100" height="1467" loading="lazy" hidden></picture>
+    <picture><source media="(max-width: 959px)" srcset="{{ url_for('static', filename='img/soaps-phone.webp') }}"><img data-with="panel-body" src="{{ url_for('static', filename='img/soaps.webp') }}" alt="{{ T('পাথরের ট্রেতে কোজিক আর কোলাজেন সাবান', 'Kojic and collagen soap bars on a stone tray') }}" width="1100" height="1467" loading="lazy" hidden></picture>
+  </div>
+</section>
+
+{# Filled by store.js for someone who has been here before. #}
+<section class="wrap back" id="back" hidden></section>
+
+<nav class="wrap cats" aria-label="{{ T('কী খুঁজছেন', 'Shop by category') }}">
+  {% for cat in nav_categories if cat.slug in storefront.CATEGORY_PICTURE %}
+  <a class="t-{{ cat.slug }}" href="{{ url_for('shop', category=cat.slug) }}"><img src="{{ sized_image_url('products/' ~ storefront.CATEGORY_PICTURE[cat.slug] ~ '.webp', 440) }}" alt="" width="440" height="440"><b>{{ cat_name(cat) }}</b></a>
+  {% endfor %}
+</nav>
+
+{% if featured %}
+<section class="wrap block">
+  <div class="block-head"><h2>{{ T('আমাদের বেস্ট সেলার', 'Our best sellers') }}</h2><a href="{{ url_for('shop') }}">{{ T('সব দেখুন', 'See all') }}</a></div>
+  <div class="grid swipe" tabindex="0" role="group" aria-label="{{ T('বেস্ট সেলার', 'Best sellers') }}">{% for p in featured %}{{ product_card(p, eager=loop.index <= 2) }}{% endfor %}</div>
 </section>
 {% endif %}
 
-{% endblock %}
+{# Banners from Admin > Settings (hero slides) appear here when they are filled in. #}
+{% for sfx in ['', '_2', '_3'] if get_setting('hero_headline' ~ sfx) or get_setting('hero_image_url' ~ sfx) %}
+{% if loop.first %}<section class="wrap block promos">{% endif %}
+  <a class="promo" href="{{ get_setting('hero_button_link' ~ sfx) or url_for('shop') }}">
+    {% if get_setting('hero_image_url' ~ sfx) %}<img src="{{ image_url(get_setting('hero_image_url' ~ sfx)) }}" alt="" loading="lazy">{% endif %}
+    <span><b>{{ get_setting('hero_headline' ~ sfx) | safe }}</b>{% if get_setting('hero_subheadline' ~ sfx) %}<span>{{ get_setting('hero_subheadline' ~ sfx) }}</span>{% endif %}
+    <em>{{ get_setting('hero_button_text' ~ sfx) or T('কিনুন', 'Shop now') }}</em></span>
+  </a>
+{% if loop.last %}</section>{% endif %}
+{% endfor %}
 
-{% block scripts %}
-<script>
-(function () {
-  var carousel = document.getElementById('testimonialsCarousel');
-  var track    = document.getElementById('testimonialsTrack');
-  var dotsWrap = document.getElementById('testimonialsDots');
-  if (!carousel || !track || !dotsWrap) return;
+{% if featured_bundles %}
+<section class="wrap block" id="sets">
+  <div class="block-head"><h2>{{ T('কী কী একসাথে নেবেন?', 'What goes together?') }}</h2><a href="{{ url_for('sets') }}">{{ T('সব সেট দেখুন', 'See all sets') }}</a></div>
+  <div class="sets swipe" tabindex="0" role="group" aria-label="{{ T('সেট', 'Sets') }}">{% for b in featured_bundles %}{{ set_card(b, ['t-face-care', 't-soaps', 't-hair-care'][loop.index0 % 3]) }}{% endfor %}</div>
+</section>
+{% endif %}
 
-  var cards = track.querySelectorAll('.testimonial-card');
-  var total = cards.length;
-  if (total < 2) return;
+<section class="said-band" id="customers">
+  <div class="wrap block">
+    <div class="block-head"><h2>{{ T('কাস্টমাররা যা বলেছেন', 'What customers say') }}</h2><a href="{{ url_for('customers') }}">{{ T('সব দেখুন', 'See all') }}</a></div>
+    {{ shots(storefront.CUSTOMER_POSTS.reviews[:4], T('কাস্টমার রিভিউ', 'Customer reviews'), more=True) }}
+  </div>
+</section>
+{{ shot_view() }}
 
-  var current = 0;
-  var dots = [];
-
-  function buildDots() {
-    dotsWrap.innerHTML = '';
-    dots = [];
-    for (var i = 0; i < total; i++) {
-      var d = document.createElement('button');
-      d.className = 'testimonials-dot' + (i === 0 ? ' active' : '');
-      d.setAttribute('aria-label', 'Testimonial ' + (i + 1));
-      d.dataset.idx = i;
-      d.addEventListener('click', function () { goTo(parseInt(this.dataset.idx)); });
-      dotsWrap.appendChild(d);
-      dots.push(d);
-    }
-  }
-
-  function goTo(idx) {
-    current = (idx + total) % total;
-    if (window.innerWidth <= 900) {
-      track.style.transform = 'translateX(-' + (current * 100) + '%)';
-    }
-    dots.forEach(function (d, i) { d.classList.toggle('active', i === current); });
-  }
-
-  buildDots();
-
-  var startX = 0, isDragging = false, moved = false;
-
-  carousel.addEventListener('touchstart', function (e) {
-    startX = e.touches[0].clientX;
-    isDragging = true;
-    moved = false;
-  }, { passive: true });
-
-  carousel.addEventListener('touchmove', function (e) {
-    if (!isDragging) return;
-    if (Math.abs(e.touches[0].clientX - startX) > 8) moved = true;
-  }, { passive: true });
-
-  carousel.addEventListener('touchend', function (e) {
-    if (!isDragging || !moved) { isDragging = false; return; }
-    var dx = e.changedTouches[0].clientX - startX;
-    if (Math.abs(dx) > 40) goTo(dx < 0 ? current + 1 : current - 1);
-    isDragging = false;
-  });
-
-  carousel.addEventListener('mousedown', function (e) {
-    startX = e.clientX;
-    isDragging = true;
-    moved = false;
-    carousel.classList.add('dragging');
-  });
-  document.addEventListener('mousemove', function (e) {
-    if (!isDragging) return;
-    if (Math.abs(e.clientX - startX) > 8) moved = true;
-  });
-  document.addEventListener('mouseup', function (e) {
-    if (!isDragging) return;
-    if (moved) {
-      var dx = e.clientX - startX;
-      if (Math.abs(dx) > 40) goTo(dx < 0 ? current + 1 : current - 1);
-    }
-    isDragging = false;
-    carousel.classList.remove('dragging');
-  });
-
-  window.addEventListener('resize', function () {
-    if (window.innerWidth > 900) {
-      track.style.transform = '';
-    } else {
-      track.style.transform = 'translateX(-' + (current * 100) + '%)';
-    }
-  });
-})();
-</script>
+<section class="how">
+  <div class="wrap how-in">
+    <img src="{{ url_for('static', filename='img/facepack.webp') }}" srcset="{{ url_for('static', filename='img/facepack-640.webp') }} 640w, {{ url_for('static', filename='img/facepack.webp') }} 1100w" sizes="(max-width: 959px) 90vw, 560px" alt="{{ T('বহুব্রীহি ক্রিম ফেস প্যাক', 'Bohubrihi cream face pack') }}" width="1100" height="1467" loading="lazy">
+    <div>
+      <h2>{{ T('অর্ডার করবেন যেভাবে', 'How to order') }}</h2>
+      <ol>
+        <li><b>{{ T('কার্টে যোগ করুন', 'Add to your cart') }}</b> {{ T('সাইজ বেছে নিন। একাউন্ট খুলতে হবে না।', 'Choose a size. No account needed.') }}</li>
+        <li><b>{{ T('ঠিকানা দিন', 'Give your address') }}</b> {{ T('ডেলিভারি চার্জ ঢাকায় ৳%s, ঢাকার আশেপাশে ৳%s, বাইরে ৳%s।', 'Delivery is ৳%s in Dhaka, ৳%s around Dhaka and ৳%s elsewhere.')|format(delivery_fees['dhaka'], delivery_fees['sub-urban'], delivery_fees['outside']) }}</li>
+        <li><b>{{ T('আমরা যোগাযোগ করব', 'We contact you') }}</b> {{ T('অর্ডার কনফার্ম করে পার্সেল পাঠিয়ে দেব।', 'We confirm the order, then send the parcel.') }}</li>
+      </ol>
+      <a class="btn soft" href="https://m.me/bohubrihicosmeticsofficial1908" target="_blank" rel="noopener">{{ T('মেসেঞ্জারে জিজ্ঞেস করুন', 'Ask us on Messenger') }}</a>
+    </div>
+  </div>
+</section>
 {% endblock %}

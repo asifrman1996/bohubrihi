@@ -1,14 +1,20 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, make_response, g, abort
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, make_response, g, abort, has_request_context
 from flask_sqlalchemy import SQLAlchemy
 from flask_caching import Cache
 from sqlalchemy.orm import selectinload
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 from datetime import datetime
-import os, re, json, hashlib, hmac, secrets, sys, smtplib
+from types import SimpleNamespace
+import os, re, json, math, hashlib, hmac, secrets, sys, smtplib, threading
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
+import product_text
+import ready
+import seo
+import site_text
+import storefront
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -20,6 +26,18 @@ except ImportError:
     SlackApiError = Exception
 
 app = Flask(__name__)
+app.wsgi_app = seo.EnglishAddresses(app.wsgi_app)
+
+_flask_url_for = url_for
+
+
+def url_for(endpoint, **values):
+    """Pictures and scripts have one address, also on the /en pages."""
+    url = _flask_url_for(endpoint, **values)
+    return url.removeprefix('/en') if endpoint == 'static' else url
+
+
+app.jinja_env.globals['url_for'] = url_for
 _db_url = os.environ.get('DATABASE_URL', 'sqlite:///bohubrihi.db')
 if _db_url.startswith('postgres://'):
     _db_url = _db_url.replace('postgres://', 'postgresql://', 1)
@@ -49,20 +67,91 @@ app.config['SESSION_COOKIE_SECURE'] = IS_PRODUCTION
 print(f"Database: {'PostgreSQL' if _db_url.startswith('postgresql://') else 'SQLite'}", file=sys.stderr)
 app.config['UPLOAD_FOLDER'] = os.path.join('static', 'uploads')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
-app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 7 * 24 * 3600  # CSS/JS links carry a version, see inject_version
 
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
 ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', '').strip()
 MIN_ADMIN_PASSWORD_LENGTH = 12
 
 db = SQLAlchemy(app)
-cache = Cache(app, config={'CACHE_TYPE': 'SimpleCache', 'CACHE_DEFAULT_TIMEOUT': 60})
+cache = Cache(app, config={'CACHE_TYPE': 'SimpleCache', 'CACHE_DEFAULT_TIMEOUT': 60, 'CACHE_THRESHOLD': 2000})
+
+
+def _asset_version():
+    """Changes only when a CSS or JS file changes, so browsers can keep their copy."""
+    digest = hashlib.sha256()
+    for folder in ('css', 'js'):
+        for name in sorted(os.listdir(os.path.join(app.static_folder, folder))):
+            with open(os.path.join(app.static_folder, folder, name), 'rb') as f:
+                digest.update(f.read())
+    return digest.hexdigest()[:10]
+
+
+ASSET_VERSION = _asset_version()
+
+# Delivery charges in taka. Checkout and every page that mentions them read these.
+DELIVERY_FEES = {'dhaka': 70, 'sub-urban': 110, 'outside': 130}
+WEIGHT_FEE_PER_KG = 20     # for each kg, or part of one, after the first
+COD_PERCENT = 1            # of everything the courier collects, rounded up
+
+
+def visitor_lang():
+    """'bn' or 'en': an /en address, then what the visitor picked, then the language of their phone or browser."""
+    if 'lang' not in g:
+        g.lang = 'en' if request.script_root == '/en' else request.cookies.get('bbLang')
+        if g.lang not in ('bn', 'en'):
+            wanted = [code.lower()[:2] for code, _ in request.accept_languages]
+            g.lang = next((code for code in wanted if code in ('bn', 'en')), 'bn')
+    return g.lang
+
+
+def T(bn, en):
+    """The same text in the visitor's language."""
+    return en if visitor_lang() == 'en' else bn
+
+
+def _page_key(params):
+    lang = visitor_lang()
+    return '|'.join(['page', lang, request.script_root, request.path] + [request.args.get(p, '') for p in params]), lang
+
+
+copies = ready.Ready(app, cache, _page_key)
+cached_page = copies.page
+
+
+@app.after_request
+def show_admin_changes(response):
+    """Whatever the admin saved is on the site at once. Orders don't change any page."""
+    if (request.method == 'POST' and response.status_code < 400 and session.get('admin_logged_in')
+            and request.path.startswith('/admin/') and not request.path.startswith(('/admin/orders', '/admin/log'))):
+        copies.clear()
+    return response
+
+
+@app.after_request
+def vary_by_language(response):
+    if response.mimetype == 'text/html':
+        response.vary.update(['Accept-Language', 'Cookie'])
+    return response
+
+
+@app.context_processor
+def inject_language():
+    lang = visitor_lang()
+    return dict(lang=lang, T=T,
+                local=lambda text: site_text.local(text, lang),
+                show_name=lambda name: storefront.show_name(name, lang),
+                cat_name=lambda cat: T(storefront.CATEGORY_BN.get(cat.slug, cat.name), cat.name))
+
+
+@app.context_processor
+def inject_storefront():
+    return dict(storefront=storefront, delivery_fees=DELIVERY_FEES, weight_fee=WEIGHT_FEE_PER_KG, cod_percent=COD_PERCENT)
 
 
 @app.context_processor
 def inject_version():
-    import time
-    return dict(cache_bust=str(int(time.time())))
+    return dict(cache_bust=ASSET_VERSION)
 
 
 @app.context_processor
@@ -77,10 +166,31 @@ def inject_nav_categories():
     ):
         return {}
     try:
-        cats = Category.query.order_by(Category.sort_order).all()
+        full = filled_sections()
+        cats = full['menu']
     except Exception:
-        cats = []
-    return dict(nav_categories=cats)
+        full, cats = {}, []
+    return dict(nav_categories=cats, has_sets=full.get('sets'), has_blog=full.get('blog'))
+
+
+def filled_sections():
+    """Which parts of the shop have something in them. Menus never link to an empty page."""
+    return copies.data('filled_sections', _filled_sections)
+
+
+def _filled_sections():
+    filled = {c for c, in db.session.query(Product.category_id).filter_by(in_stock=True).distinct()}
+    return dict(categories=filled,
+                menu=[SimpleNamespace(id=c.id, name=c.name, slug=c.slug, icon=c.icon)
+                      for c in Category.query.order_by(Category.sort_order).all() if c.id in filled],
+                sets=Bundle.query.filter_by(in_stock=True).count() > 0,
+                blog=BlogPost.query.filter_by(published=True).count() > 0)
+
+
+@app.context_processor
+def inject_seo():
+    path = request.path
+    return dict(seo=seo, page_address=lambda lang, query='': seo.address(path, lang, query))
 
 
 class Category(db.Model):
@@ -90,6 +200,15 @@ class Category(db.Model):
     icon = db.Column(db.String(10), default='🌿')
     sort_order = db.Column(db.Integer, default=0)
     products = db.relationship('Product', backref='category', lazy=True)
+
+
+class CatalogBackup(db.Model):
+    """The shop's products, prices, sets, pages and settings as they were before a catalog update."""
+    __tablename__ = 'catalog_backups'
+    name = db.Column(db.String(60), primary_key=True)
+    made_at = db.Column(db.DateTime, default=datetime.utcnow)
+    data = db.Column(db.Text, nullable=False)
+    changes = db.Column(db.Text, default='')
 
 
 product_ingredients = db.Table('product_ingredients',
@@ -320,6 +439,8 @@ def notify_slack_order(order, items):
 
 
 def send_order_confirmation_email(order, items):
+    if not order.customer_email:
+        return
     if not (SMTP_HOST and SMTP_PORT and SMTP_USER and SMTP_PASSWORD and SMTP_FROM):
         print("Email: SMTP env vars not fully configured, skipping confirmation email", file=sys.stderr)
         return
@@ -521,6 +642,7 @@ def delete_uploaded_image(image_value):
             os.remove(local_path)
 
 
+@app.template_filter()
 @app.template_global()
 def image_url(image):
     if not image:
@@ -538,8 +660,10 @@ def image_url(image):
 
 @app.template_global()
 def sized_image_url(image, width=None, quality=None):
-    # R2 has no built-in resize transform (unlike Supabase's ?width=&quality=).
-    # Serving full-size images until Cloudflare Image Resizing is wired up.
+    # Catalogue pictures in static/uploads/products/ have a small copy in products/sm/.
+    # R2 has no built-in resize transform, so uploaded images are served full size.
+    if image and image.startswith('products/') and width and width <= 440:
+        return image_url(image.replace('products/', 'products/sm/', 1))
     return image_url(image)
 
 
@@ -592,6 +716,7 @@ SETTING_KEYS = [
     'hero_headline_3', 'hero_subheadline_3', 'hero_button_text_3',
     'hero_button_link_3', 'hero_image_url_3',
     'social_facebook', 'social_instagram', 'social_tiktok', 'social_youtube',
+    'clarity_id', 'google_verification',
 ]
 
 PAGE_SLUGS = [
@@ -599,14 +724,19 @@ PAGE_SLUGS = [
     ('shipping', 'Shipping Policy'),
     ('returns',  'Returns Policy'),
     ('about',    'About Us'),
+    ('privacy',  'Privacy and Cookies'),
 ]
 
 
 def get_all_settings():
     if 'site_settings' not in g:
-        rows = SiteSetting.query.all()
-        g.site_settings = {s.key: s.value for s in rows}
+        in_admin = has_request_context() and request.path.startswith('/admin')
+        g.site_settings = _read_settings() if in_admin else copies.data('site_settings', _read_settings)
     return g.site_settings
+
+
+def _read_settings():
+    return {s.key: s.value for s in SiteSetting.query.all()}
 
 
 @app.template_global()
@@ -684,61 +814,161 @@ def seed_data():
 
 # ─── Store Routes ────────────────────────────────────────────────────────────
 
+def _with_card_data(query):
+    """Load what a product card needs in a fixed number of queries, not a few per product."""
+    return query.options(selectinload(Product.category), selectinload(Product.variants))
+
+
+def _with_bundle_items(query):
+    return query.options(
+        selectinload(Bundle.items).selectinload(BundleItem.product).selectinload(Product.category))
+
+
 @app.route('/')
-@cache.cached(timeout=60)
+@cached_page()
 def index():
-    featured = Product.query.options(
-        selectinload(Product.category),
-        selectinload(Product.variants),
-    ).filter_by(featured=True, in_stock=True).limit(4).all()
-    featured_bundles = Bundle.query.filter_by(featured=True, in_stock=True).all()
-    testimonials     = Testimonial.query.filter_by(active=True).order_by(Testimonial.created_at.desc()).all()
+    featured = _with_card_data(Product.query).filter_by(featured=True, in_stock=True).all()
+    picks = [storefront.key(n) for n in storefront.HOME_PICKS]
+    featured.sort(key=lambda p: picks.index(storefront.key(p.name)) if storefront.key(p.name) in picks else len(picks))
+    bundles = _with_bundle_items(Bundle.query).filter_by(featured=True, in_stock=True).order_by(Bundle.id).all()
+    testimonials = Testimonial.query.filter_by(active=True).order_by(Testimonial.created_at.desc()).all()
+    by_key = {storefront.key(p.name): p for p in Product.query.filter_by(in_stock=True).all() if p.image}
+    hero = {group: [by_key[storefront.key(n)] for n in names if storefront.key(n) in by_key][:3]
+            for group, names in storefront.HERO_PICKS.items()}
     return render_template('store/index.html',
-                           featured=featured,
-                           featured_bundles=featured_bundles,
+                           featured=featured[:8], hero=hero,
+                           featured_bundles=bundles,
                            testimonials=testimonials)
 
 
 @app.route('/shop')
-@cache.cached(timeout=60, query_string=True)
+@cached_page('category', 'concern', 'q')
 def shop():
+    # Every product is sent once; store.js filters them on the page without a reload.
+    # The filter in the URL is applied here too, so links work before the script runs.
     categories = Category.query.order_by(Category.sort_order).all()
-    cat_slug = request.args.get('category', '')
+    active_cat = next((c for c in categories if c.slug == request.args.get('category')), None)
+    concern = next((c for c in storefront.CONCERNS if c['slug'] == request.args.get('concern')), None)
     search = request.args.get('q', '').strip()
-    query = Product.query.filter_by(in_stock=True)
-    active_cat = None
-    if cat_slug:
-        active_cat = Category.query.filter_by(slug=cat_slug).first()
-        if active_cat:
-            query = query.filter_by(category_id=active_cat.id)
-    if search:
-        query = query.filter(Product.name.ilike(f'%{search}%'))
-    products = query.order_by(Product.created_at.desc()).all()
-    bundles = Bundle.query.filter_by(in_stock=True).order_by(Bundle.created_at.desc()).all() \
-        if not active_cat and not search else []
-    return render_template('store/shop.html', products=products, categories=categories,
-                           active_cat=active_cat, search=search, bundles=bundles)
+    products = _with_card_data(Product.query).filter_by(in_stock=True).all()
+    order = {k: i for i, k in enumerate(storefront.BY_KEY)}
+    # Best sellers first, products still waiting for a photo last.
+    products.sort(key=lambda p: (not p.image, not p.featured, order.get(storefront.key(p.name), len(order)), -p.id))
+    bundles = _with_bundle_items(Bundle.query).filter_by(in_stock=True).order_by(Bundle.id).all()
+    return render_template('store/shop.html', products=products, categories=categories, bundles=bundles,
+                           active_cat=active_cat, concern=concern, search=search, popular=_popular(products))
+
+
+def _popular(products):
+    picks = [storefront.key(n) for n in storefront.HOME_PICKS]
+    return sorted((p for p in products if storefront.key(p.name) in picks and p.image),
+                  key=lambda p: picks.index(storefront.key(p.name)))
+
+
+@app.route('/sets')
+@cached_page()
+def sets():
+    bundles = _with_bundle_items(Bundle.query).filter_by(in_stock=True).order_by(Bundle.id).all()
+    if not bundles:
+        return redirect(url_for('shop'))
+    products = _with_card_data(Product.query).filter_by(in_stock=True).all()
+    return render_template('store/sets.html', bundles=bundles, popular=_popular(products)[:4])
+
+
+@app.route('/search.json')
+def search_index():
+    return jsonify(copies.data('search_index', _search_index))
+
+
+def _search_index():
+    """The shop in short, for what store.js shows by itself: search suggestions, recently seen
+    products, "order again" and the one suggestion in the cart."""
+    products = Product.query.options(selectinload(Product.category), selectinload(Product.variants)).filter_by(in_stock=True).all()
+    order = {k: i for i, k in enumerate(storefront.BY_KEY)}
+    products.sort(key=lambda p: (not p.image, not p.featured, order.get(storefront.key(p.name), len(order))))
+    ids = {storefront.key(p.name): p.id for p in products if p.image}
+
+    def sizes(p):
+        return [dict(label=v.label.strip(), price=v.price) for v in p.variants if v.in_stock]
+
+    def goes(name):
+        return [ids[k] for k in storefront.goes_with(name) if k in ids][:4]
+
+    bundles = [dict(id=b.id, name=b.name, bn=storefront.bn_name(b.name), price=b.price, image=sized_image_url(b.image, 100),
+                    has=[bi.product_id for bi in b.items],
+                    goes=[i for bi in b.items for i in goes(bi.product.name)])
+               for b in Bundle.query.filter_by(in_stock=True).all()]
+    return dict(
+        bundles=bundles,
+        products=[dict(id=p.id, cat=p.category.name, sizes=sizes(p), goes=goes(p.name), name=p.name, bn=storefront.bn_name(p.name), price=p.price, tint=p.category.slug,
+                       image=sized_image_url(p.image, 100), words=storefront.search_words(p.name, p.category.name),
+                       parts=storefront.search_parts(p.name)) for p in products],
+        concerns=[dict(slug=c['slug'], bn=c['bn'], en=c['en'], tint=storefront.GROUP_TINT[c['group']],
+                       words=storefront.CONCERN_WORDS.get(c['slug'], '')) for c in storefront.CONCERNS])
+
+
+@app.route('/manifest.webmanifest')
+def web_app():
+    """Lets a phone keep the shop on its home screen, with its own icon and without the browser around it."""
+    def picture(name, size, purpose='any'):
+        return dict(src=url_for('static', filename=f'img/{name}.png'), sizes=f'{size}x{size}', type='image/png', purpose=purpose)
+    response = jsonify(
+        id='/', start_url='/', scope='/', display='standalone', lang=visitor_lang(),
+        name='Bohubrihi Organics', short_name=T('বহুব্রীহি', 'Bohubrihi'),
+        description=T('বাংলাদেশে হাতে তৈরি ত্বক, চুল আর শরীরের যত্ন।', 'Handmade skin, hair and body care from Bangladesh.'),
+        background_color='#fbfcfa', theme_color='#2d3b21',
+        icons=[picture('app-192', 192), picture('app-512', 512), picture('app-512-round', 512, 'maskable')],
+        shortcuts=[dict(name=T('সব প্রোডাক্ট', 'All products'), url='/shop'), dict(name=T('কার্ট', 'Cart'), url='/cart')])
+    response.mimetype = 'application/manifest+json'
+    response.vary.update(['Accept-Language', 'Cookie'])
+    return response
+
+
+@app.route('/customers')
+@cached_page()
+def customers():
+    typed = [t for t in Testimonial.query.filter_by(active=True).order_by(Testimonial.created_at.desc()).all() if t.star_rating]
+    return render_template('store/customers.html', typed=typed)
+
+
+def _related_products(product, limit=4):
+    """Products the guide suggests for the same concern, then others in the category."""
+    names = [n for c in storefront.concerns_for(product.name) for n in c['products']]
+    wanted = list(dict.fromkeys(storefront.key(n) for n in names))
+    others = _with_card_data(Product.query).filter(Product.in_stock.is_(True), Product.id != product.id).all()
+    matches = sorted((p for p in others if storefront.key(p.name) in wanted),
+                     key=lambda p: wanted.index(storefront.key(p.name)))
+    same_category = [p for p in others if p.category_id == product.category_id and p not in matches]
+    return sorted(matches + same_category, key=lambda p: not p.image)[:limit]  # products with a photo first
 
 
 @app.route('/product/<int:pid>')
-@cache.cached(timeout=60, unless=lambda: bool(session.get('_flashes')))
+@cached_page(unless=lambda: bool(session.get('_flashes')))
 def product_detail(pid):
     product = Product.query.get_or_404(pid)
     variants = ProductVariant.query.filter_by(product_id=pid).order_by(ProductVariant.sort_order).all()
     product_images = ProductImage.query.filter_by(product_id=pid).order_by(ProductImage.sort_order).all()
-    related = Product.query.filter_by(category_id=product.category_id, in_stock=True)\
-                           .filter(Product.id != pid).limit(4).all()
+    related = _related_products(product)
     reviews = Review.query.filter_by(product_id=pid, approved=True)\
                           .order_by(Review.created_at.desc()).all()
     avg_rating = round(sum(r.rating for r in reviews) / len(reviews), 1) if reviews else None
     faqs = ProductFAQ.query.filter_by(product_id=pid).order_by(ProductFAQ.sort_order).all()
-    return render_template('store/product.html', product=product, variants=variants,
+    # Customer quotes from the home page that name this product.
+    bn = storefront.bn_name(product.name)
+    quotes = [t for t in Testimonial.query.filter_by(active=True).all()
+              if storefront.key(product.name) in storefront.key(t.review_text) or (bn and bn in t.review_text)]
+    about, parts = product.description, product.ingredients
+    if visitor_lang() == 'en':
+        about = product_text.in_english(product.name, about, product_text.description)
+        parts = product_text.in_english(product.name, parts, product_text.ingredients)
+    return render_template('store/product.html', quotes=quotes[:3], posts=storefront.posts_about(product.name), product=product, variants=variants,
+                           about=about, parts=parts,
                            product_images=product_images, related=related,
                            reviews=reviews, avg_rating=avg_rating, faqs=faqs)
 
 
 @app.route('/bundle/<int:bid>')
-@cache.cached(timeout=60)
+@cached_page()
 def bundle_detail(bid):
     bundle = Bundle.query.get_or_404(bid)
     return render_template('store/bundle.html', bundle=bundle)
@@ -754,12 +984,12 @@ def submit_review(pid):
         rating = 0
     comment = request.form.get('comment', '').strip()
     if not name or not 1 <= rating <= 5:
-        flash('Please provide your name and a star rating.', 'error')
+        flash(T('নাম আর কয় স্টার দেবেন, দুটোই দিন।', 'Please give your name and a star rating.'), 'error')
         return redirect(url_for('product_detail', pid=pid))
     db.session.add(Review(product_id=pid, customer_name=name,
                           rating=rating, comment=comment))
     db.session.commit()
-    flash('Thank you! Your review will appear after approval.', 'success')
+    flash(T('ধন্যবাদ! আমরা দেখে নিয়ে রিভিউটা এখানে দেখাব।', 'Thank you! Your review will appear once we have checked it.'), 'success')
     return redirect(url_for('product_detail', pid=pid))
 
 
@@ -815,7 +1045,45 @@ def price_cart(cart):
     return items, changed
 
 
-def render_checkout(updated_cart=None):
+def _grams(label):
+    """'120ml' or '60g' -> 120 or 60. Millilitres count as grams; the pack itself isn't counted."""
+    m = re.match(r'\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b', label or '', re.I)
+    return float(m[1]) * (1000 if m[2].lower() in ('kg', 'l') else 1) if m else 0
+
+
+def cart_weights():
+    """Grams for everything that can be in a cart, by 'type_id|name'. Checkout.html uses the same table."""
+    weights, regular = {}, {}
+    for p in Product.query.options(selectinload(Product.variants)).all():
+        same_price = next((v.label for v in p.variants if v.price == p.price), None)
+        regular[p.id] = weights[f'product_{p.id}|{p.name}'] = _grams(same_price or p.weight)
+        for v in p.variants:
+            weights[f'product_{p.id}|{p.name} – {v.label.strip()}'] = _grams(v.label)
+    for b in Bundle.query.options(selectinload(Bundle.items)).all():
+        weights[f'bundle_{b.id}|{b.name}'] = sum(regular.get(i.product_id, 0) * i.quantity for i in b.items)
+    return weights
+
+
+def order_charges(items, zone):
+    """Delivery, weight and cash-on-delivery charges. checkout.html shows the same sums."""
+    subtotal = sum(i['price'] * i['qty'] for i in items)
+    weights = cart_weights()
+    grams = sum(weights.get(f"{i['type']}_{i['id']}|{i['name']}", 0) * i['qty'] for i in items)
+    delivery = DELIVERY_FEES.get(zone, DELIVERY_FEES['outside'])
+    weight = max(0, math.ceil(grams / 1000) - 1) * WEIGHT_FEE_PER_KG
+    cod = math.ceil((subtotal + delivery + weight) * COD_PERCENT / 100)
+    return delivery + weight + cod
+
+
+def clean_phone(raw):
+    """A Bangladeshi mobile number as 01XXXXXXXXX, or '' if it isn't one. Accepts Bangla digits and +88."""
+    digits = re.sub(r'\D', '', (raw or '').translate(str.maketrans('০১২৩৪৫৬৭৮৯', '0123456789')))
+    digits = re.sub(r'^(?:00)?88(?=01)', '', digits)
+    return digits if re.fullmatch(r'01[3-9]\d{8}', digits) else ''
+
+
+def _checkout_numbers():
+    """What the checkout page needs to add up the total: old prices and weights."""
     orig_prices = {}
     for p in Product.query.with_entities(Product.id, Product.price, Product.original_price).all():
         if p.original_price and p.original_price > p.price:
@@ -823,7 +1091,16 @@ def render_checkout(updated_cart=None):
     for b in Bundle.query.with_entities(Bundle.id, Bundle.price, Bundle.original_price).all():
         if b.original_price and b.original_price > b.price:
             orig_prices[f'bundle_{b.id}'] = b.original_price
-    return render_template('store/checkout.html', orig_prices=orig_prices, updated_cart=updated_cart)
+    return orig_prices, cart_weights()
+
+
+def render_checkout(updated_cart=None):
+    # Only for showing the total; the order itself is always priced from the database.
+    orig_prices, weights = copies.data('checkout_numbers', _checkout_numbers) if updated_cart is None else _checkout_numbers()
+    for item in updated_cart or []:
+        item['bn'] = storefront.bn_name(item['name'].partition(' – ')[0])
+    return render_template('store/checkout.html', orig_prices=orig_prices, updated_cart=updated_cart,
+                           weights=weights)
 
 
 @app.route('/checkout', methods=['GET', 'POST'])
@@ -833,31 +1110,27 @@ def checkout():
         try:
             items, changed = price_cart(json.loads(cart_data))
         except ValueError:
-            flash('Invalid cart data.', 'error')
+            flash(T('কার্টে একটা সমস্যা হয়েছে। প্রোডাক্টগুলো আবার যোগ করে দেখুন।', 'Something went wrong with your cart. Please add the products again.'), 'error')
             return redirect(url_for('cart'))
         if changed:
             # Never charge an amount the customer has not seen.
             return render_checkout(updated_cart=items)
         if not items:
-            flash('Your cart is empty.', 'error')
+            flash(T('কার্ট এখনো খালি।', 'Your cart is empty.'), 'error')
             return redirect(url_for('cart'))
         subtotal = sum(i['price'] * i['qty'] for i in items)
         zone = request.form.get('zone', '').strip().lower()
-        if subtotal >= 2500:
-            delivery = 0
-        elif zone == 'dhaka':
-            delivery = 70
-        elif zone == 'sub-urban':
-            delivery = 100
-        else:
-            delivery = 130
-        total = subtotal + delivery
+        phone = clean_phone(request.form.get('phone'))
+        if not phone:
+            flash(T('মোবাইল নম্বরটা ঠিক নেই। ০১ দিয়ে শুরু ১১ সংখ্যার নম্বর দিন।', 'That mobile number does not look right. Enter 11 digits starting with 01.'), 'error')
+            return render_checkout()
+        total = subtotal + order_charges(items, zone)
         order = Order(
             customer_name=request.form['name'],
-            customer_email=request.form['email'],
-            customer_phone=request.form['phone'],
+            customer_email=request.form.get('email', '').strip(),
+            customer_phone=phone,
             address=request.form['address'],
-            city=request.form['city'],
+            city=request.form.get('city', '').strip() or ('Dhaka' if zone == 'dhaka' else ''),
             items_json=json.dumps(items),
             total=total,
             notes=request.form.get('notes', '')
@@ -873,28 +1146,42 @@ def checkout():
     return render_checkout()
 
 
+def help_page(slug):
+    page = db.session.get(Page, slug)
+    lang = visitor_lang()
+    return render_template('store/page.html', page=page,
+                           title=site_text.page_title(slug, page.title if page else '', lang),
+                           body=site_text.page_body(slug, page.body if page else '', lang))
+
+
 @app.route('/about')
+@cached_page()
 def about():
-    page = Page.query.get('about')
-    return render_template('store/page.html', page=page)
+    return help_page('about')
 
 
 @app.route('/faq')
+@cached_page()
 def faq():
-    page = Page.query.get('faq')
-    return render_template('store/page.html', page=page)
+    return help_page('faq')
 
 
 @app.route('/shipping')
+@cached_page()
 def shipping():
-    page = Page.query.get('shipping')
-    return render_template('store/page.html', page=page)
+    return help_page('shipping')
 
 
 @app.route('/returns')
+@cached_page()
 def returns():
-    page = Page.query.get('returns')
-    return render_template('store/page.html', page=page)
+    return help_page('returns')
+
+
+@app.route('/privacy')
+@cached_page()
+def privacy():
+    return help_page('privacy')
 
 
 @app.route('/blog')
@@ -911,39 +1198,38 @@ def blog_post(slug):
 
 @app.route('/sitemap.xml')
 def sitemap():
-    base = request.url_root.rstrip('/')
-    pages = [
-        {'loc': base + '/',      'priority': '1.0', 'changefreq': 'weekly'},
-        {'loc': base + '/shop',  'priority': '0.9', 'changefreq': 'daily'},
-        {'loc': base + '/about', 'priority': '0.6', 'changefreq': 'monthly'},
-    ]
-    for cat in Category.query.order_by(Category.sort_order).all():
-        pages.append({'loc': f"{base}/shop?category={cat.slug}",
-                      'priority': '0.8', 'changefreq': 'weekly'})
-    for p in Product.query.filter_by(in_stock=True).order_by(Product.id).all():
-        pages.append({'loc': f"{base}/product/{p.id}",
-                      'lastmod': p.created_at.strftime('%Y-%m-%d'),
-                      'priority': '0.7', 'changefreq': 'monthly'})
-    for b in Bundle.query.filter_by(in_stock=True).order_by(Bundle.id).all():
-        pages.append({'loc': f"{base}/bundle/{b.id}",
-                      'lastmod': b.created_at.strftime('%Y-%m-%d'),
-                      'priority': '0.7', 'changefreq': 'monthly'})
+    """Every page worth finding, in both languages, for Google Search Console."""
+    full = filled_sections()
+    pages = [('/', '', None), ('/shop', '', None)]
+    if full['sets']:
+        pages.append(('/sets', '', None))
+    pages += [('/shop', f'?category={c.slug}', None) for c in Category.query.order_by(Category.sort_order).all()
+              if c.id in full['categories']]
+    pages += [('/shop', f"?concern={c['slug']}", None) for c in storefront.CONCERNS]
+    pages += [(f'/product/{p.id}', '', image_url(p.image)) for p in Product.query.filter_by(in_stock=True).order_by(Product.id).all()]
+    pages += [(f'/bundle/{b.id}', '', None) for b in Bundle.query.filter_by(in_stock=True).order_by(Bundle.id).all()]
+    if full['blog']:
+        pages.append(('/blog', '', None))
+        pages += [(f'/blog/{p.slug}', '', None) for p in BlogPost.query.filter_by(published=True).all()]
+    pages += [(path, '', None) for path in ('/customers', '/about', '/faq', '/shipping', '/returns')]
+    response = make_response(render_template('sitemap.xml', pages=pages))
+    response.mimetype = 'application/xml'
+    return response
 
-    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-    for p in pages:
-        lines.append('  <url>')
-        lines.append(f'    <loc>{p["loc"]}</loc>')
-        if 'lastmod' in p:
-            lines.append(f'    <lastmod>{p["lastmod"]}</lastmod>')
-        lines.append(f'    <changefreq>{p["changefreq"]}</changefreq>')
-        lines.append(f'    <priority>{p["priority"]}</priority>')
-        lines.append('  </url>')
-    lines.append('</urlset>')
 
-    resp = make_response('\n'.join(lines))
-    resp.headers['Content-Type'] = 'application/xml'
-    return resp
+@app.route('/robots.txt')
+def robots():
+    response = make_response(f'User-agent: *\nDisallow: /admin\n\nSitemap: {seo.SITE}/sitemap.xml\n')
+    response.mimetype = 'text/plain'
+    return response
+
+
+@app.errorhandler(404)
+def not_found(error):
+    if request.path.startswith(('/static/', '/admin')):
+        return error
+    products = _with_card_data(Product.query).filter_by(in_stock=True).all()
+    return render_template('store/404.html', popular=_popular(products)[:4]), 404
 
 
 @app.route('/order-success/<int:oid>')
@@ -967,19 +1253,19 @@ def store_register():
         password = request.form.get('password', '')
         confirm_password = request.form.get('confirm_password', '')
         if not name or not email or not password:
-            flash('Please fill in all fields.', 'error')
+            flash(T('সব ঘর পূরণ করুন।', 'Please fill in all fields.'), 'error')
         elif password != confirm_password:
-            flash('Passwords do not match.', 'error')
+            flash(T('দুইবার লেখা পাসওয়ার্ড মেলেনি।', 'Passwords do not match.'), 'error')
         elif len(password) < 6:
-            flash('Password must be at least 6 characters.', 'error')
+            flash(T('পাসওয়ার্ড অন্তত ৬ অক্ষরের দিন।', 'Password must be at least 6 characters.'), 'error')
         elif User.query.filter_by(email=email).first():
-            flash('An account with this email already exists.', 'error')
+            flash(T('এই ইমেইলে একটা একাউন্ট আগে থেকেই আছে।', 'An account with this email already exists.'), 'error')
         else:
             user = User(name=name, email=email, password_hash=hash_password(password))
             db.session.add(user)
             db.session.commit()
             session['user_id'] = user.id
-            flash(f'Welcome, {user.name}!', 'success')
+            flash(T(f'স্বাগতম, {user.name}!', f'Welcome, {user.name}!'), 'success')
             return redirect(url_for('store_account'))
     return render_template('store/register.html')
 
@@ -994,9 +1280,11 @@ def store_login():
         user = User.query.filter_by(email=email).first()
         if user and check_password(password, user.password_hash):
             session['user_id'] = user.id
-            next_url = request.form.get('next') or url_for('store_account')
-            return redirect(next_url)
-        flash('Invalid email or password.', 'error')
+            next_url = request.form.get('next', '')
+            # Only pages of this site: a link could otherwise send people to a fake one after login.
+            safe = re.match(r'/(?![/\\])[^\s\\]*$', next_url)
+            return redirect(next_url if safe else url_for('store_account'))
+        flash(T('ইমেইল বা পাসওয়ার্ড মেলেনি।', 'Invalid email or password.'), 'error')
     next_url = request.args.get('next', '')
     return render_template('store/login.html', next_url=next_url)
 
@@ -1517,7 +1805,7 @@ def admin_add_testimonial():
     if request.method == 'POST':
         photo = save_uploaded_image(request.files.get('customer_photo'))
         try:
-            rating = max(1, min(5, int(request.form.get('star_rating', 5))))
+            rating = max(0, min(5, int(request.form.get('star_rating', 5))))
         except ValueError:
             rating = 5
         t = Testimonial(
@@ -1546,7 +1834,7 @@ def admin_edit_testimonial(tid):
                 delete_uploaded_image(t.customer_photo)
                 t.customer_photo = new_photo
         try:
-            rating = max(1, min(5, int(request.form.get('star_rating', 5))))
+            rating = max(0, min(5, int(request.form.get('star_rating', 5))))
         except ValueError:
             rating = 5
         t.customer_name = request.form['customer_name'].strip()
@@ -1794,20 +2082,12 @@ def admin_delete_ingredient(iid):
 
 
 def _seed_product_faqs():
-    DEFAULT_FAQS = [
-        ("Is this product safe for sensitive skin?",
-         "Yes, all Bohubrihi products are made with natural ingredients and are free from harsh chemicals."),
-        ("How long will delivery take?",
-         "We deliver within 2-5 working days across Bangladesh via cash on delivery."),
-        ("What is your return policy?",
-         "We accept returns within 7 days if the product is unused and in original packaging."),
-    ]
-    products = Product.query.all()
+    have = {pid for pid, in db.session.query(ProductFAQ.product_id).distinct()}
     changed = False
-    for product in products:
-        if ProductFAQ.query.filter_by(product_id=product.id).count() == 0:
-            for i, (q, a) in enumerate(DEFAULT_FAQS):
-                db.session.add(ProductFAQ(product_id=product.id, question=q, answer=a, sort_order=i))
+    for pid, in db.session.query(Product.id).all():
+        if pid not in have:
+            for i, (q, a) in enumerate(site_text.PRODUCT_FAQS):
+                db.session.add(ProductFAQ(product_id=pid, question=q, answer=a, sort_order=i))
             changed = True
     if changed:
         db.session.commit()
@@ -1948,6 +2228,17 @@ def admin_reorder_product_images(pid):
     return jsonify({'success': True})
 
 
+@app.route('/admin/catalog-backup')
+@admin_required
+def admin_catalog_backup():
+    """Download the newest backup."""
+    saved = CatalogBackup.query.order_by(CatalogBackup.made_at.desc()).first_or_404()
+    response = make_response(saved.data)
+    response.mimetype = 'application/json'
+    response.headers['Content-Disposition'] = f'attachment; filename="{saved.name}.json"'
+    return response
+
+
 with app.app_context():
     db.create_all()
     with db.engine.connect() as conn:
@@ -1963,6 +2254,22 @@ with app.app_context():
     seed_data()
     _seed_pages()
     _seed_product_faqs()
+
+
+def _pages_to_warm():
+    return (['/', '/shop', '/sets', '/search.json'] + [f'/shop?category={c.slug}' for c in _filled_sections()['menu']]
+            + [f'/product/{pid}' for pid, in db.session.query(Product.id).filter_by(in_stock=True)])
+
+
+if 'gunicorn' in sys.modules:  # the real web server, not a script that imports this file
+    copies.warm_paths = _pages_to_warm
+
+    def _start():
+        import sync_catalog
+        sync_catalog.update_once('new-website-2026-12')
+        copies.clear()
+    # In the background, because the server stops a start that takes longer than 30 seconds.
+    threading.Thread(target=_start, daemon=True).start()
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)

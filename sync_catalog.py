@@ -1,0 +1,181 @@
+"""Bring the shop's products in line with the price list in storefront.py.
+
+    python sync_catalog.py            show what would change, change nothing
+    python sync_catalog.py --apply    save a backup file, then make the changes
+    ... --reviews FILE.json           also add customer quotes for the home page: [{"name", "text"}]
+
+Works on the database in DATABASE_URL. Orders, customers and reviews are never
+touched, and nothing is deleted except product sizes and default FAQs that are
+being replaced: products that are not on the price list are hidden (out of stock).
+"""
+import json
+import os
+import re
+import sys
+from datetime import datetime
+
+import product_text as pt
+import storefront as sf
+from site_text import ANNOUNCEMENT, PAGES
+from app import (app, db, Bundle, BundleItem, CatalogBackup, Category, Page, Product, ProductFAQ, ProductImage,
+                 ProductVariant, SiteSetting, Testimonial, _seed_product_faqs)
+
+# The three answers the old site added to every product. They promise 7-day returns.
+OLD_FAQS = {'Is this product safe for sensitive skin?', 'How long will delivery take?', 'What is your return policy?'}
+
+# Old home banners and announcement advertise prices that are no longer right.
+CLEAR_SETTINGS = [f'hero_{f}{s}' for s in ('', '_2', '_3')
+                  for f in ('headline', 'subheadline', 'button_text', 'button_link', 'image_url')] + ['logo_url']
+
+log = []
+
+
+def change(obj, label, **values):
+    for field, new in values.items():
+        old = getattr(obj, field)
+        if old != new:
+            log.append(f'{label}: {field} {old!r} -> {new!r}')
+            setattr(obj, field, new)
+
+
+def backup_data():
+    def rows(model):
+        return [{c.name: getattr(r, c.name) for c in model.__table__.columns} for r in model.query.all()]
+    return {m.__tablename__: rows(m) for m in (Product, ProductVariant, ProductImage, ProductFAQ,
+                                               Bundle, BundleItem, Page, SiteSetting)}
+
+
+def backup():
+    data = backup_data()
+    path = f'catalog_backup_{datetime.utcnow():%Y%m%d_%H%M%S}.json'
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False, indent=1, default=str)
+    return path
+
+
+def sync():
+    cats = {c.slug: c for c in Category.query.all()}
+    missing = {c['category'] for c in sf.CATALOG} - set(cats)
+    if missing:
+        raise SystemExit(f'Missing categories: {missing}')
+
+    by_id = {p.id: p for p in Product.query.all()}
+    by_name = {sf.key(p.name): p for p in by_id.values()}
+    kept = {}
+    for c in sf.CATALOG:
+        p = by_name.get(sf.key(c['name'])) or by_id.get(c['old_id'])
+        price = dict(c['sizes'])[c['regular']]
+        if not p:
+            p = Product(name=c['name'], price=price, category_id=cats[c['category']].id, description='')
+            db.session.add(p)
+            db.session.flush()
+            log.append(f"NEW product {c['name']}")
+        kept[c['name']] = p
+        many = len(c['sizes']) > 1
+        change(p, c['name'], name=c['name'], price=float(price), original_price=None,
+               category_id=cats[c['category']].id, in_stock=True, featured=c['name'] in sf.HOME_PICKS,
+               weight='' if many else c['regular'],
+               image=f"products/{c['image']}.webp" if c['image'] else '')
+        want = [(label, float(pr)) for label, pr in c['sizes']] if many else []
+        have = [(v.label, v.price) for v in p.variants]
+        if want != have:
+            log.append(f"{c['name']}: sizes {have} -> {want}")
+            p.variants = [ProductVariant(label=l, price=pr, sort_order=i) for i, (l, pr) in enumerate(want)]
+        # The old long texts (and lines like "SPF 50") are replaced. Anything written since then is kept.
+        thin = len(re.sub(r'<[^>]+>|&nbsp;|\s', '', p.description or '')) < 20
+        if thin or pt.fingerprint(p.description) in pt.OLD_TEXTS:
+            change(p, c['name'], description=pt.description(c['name']), ingredients=pt.ingredients(c['name']), short_description='')
+        elif p.description != pt.description(c['name']):
+            log.append(f"KEPT the text written in the admin for {c['name']}")
+        for img in list(p.images):
+            log.append(f"{c['name']}: old gallery picture unlinked")
+            db.session.delete(img)
+
+    ids = {p.id for p in kept.values()}
+    for p in by_id.values():
+        if p.id not in ids:
+            change(p, f'NOT ON PRICE LIST {p.name}', in_stock=False, featured=False)
+
+    set_keys = {sf.key(s['name']) for s in sf.SETS}
+    for b in Bundle.query.all():
+        if sf.key(b.name) not in set_keys:
+            change(b, f'OLD BUNDLE {b.name}', in_stock=False, featured=False)
+    for s in sf.SETS:
+        items = [kept[n] for n in s['items']]
+        total = float(sum(p.price for p in items))
+        b = next((b for b in Bundle.query.all() if sf.key(b.name) == sf.key(s['name'])), None)
+        if not b:
+            b = Bundle(name=s['name'], price=sf.set_price(total), original_price=total)
+            db.session.add(b)
+            log.append(f"NEW set {s['name']} {sf.set_price(total):.0f}")
+        change(b, s['name'], price=sf.set_price(total), original_price=total, in_stock=True, featured=True, is_deal=False)
+        if [i.product_id for i in b.items] != [p.id for p in items]:
+            b.items = [BundleItem(product_id=p.id, quantity=1) for p in items]
+
+    for f in ProductFAQ.query.filter(ProductFAQ.question.in_(OLD_FAQS)).all():
+        db.session.delete(f)
+        log.append(f'FAQ removed from product {f.product_id}: {f.question}')
+    for slug, body in PAGES.items():
+        page = db.session.get(Page, slug)
+        if page and not (page.body or '').strip():
+            change(page, f'Page {slug}', body=body)
+    for k in CLEAR_SETTINGS:
+        s = db.session.get(SiteSetting, k)
+        if s and s.value:
+            change(s, f'Setting {k}', value='')
+    s = db.session.get(SiteSetting, 'announcement_text')
+    if s:
+        change(s, 'Setting announcement_text', value=ANNOUNCEMENT)
+
+
+def add_reviews(path):
+    """No star rating is stored: these customers wrote words, not stars."""
+    with open(path, encoding='utf-8') as f:
+        quotes = json.load(f)
+    have = {t.review_text for t in Testimonial.query.all()}
+    for q in quotes:
+        if q['text'] not in have:
+            db.session.add(Testimonial(customer_name=q['name'], review_text=q['text'], star_rating=0))
+            log.append(f"NEW home page review from {q['name']}")
+
+
+def update_once(name):
+    """Run by the web server when it starts. The backup and all changes are saved together or not at all,
+    and the backup's name makes sure that it happens only once."""
+    with app.app_context():
+        try:
+            if db.session.get(CatalogBackup, name):
+                return
+            saved = CatalogBackup(name=name, data=json.dumps(backup_data(), ensure_ascii=False, default=str))
+            db.session.add(saved)
+            db.session.flush()  # a second server process stops here
+            with db.session.no_autoflush:
+                sync()
+                add_reviews(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'home_reviews.json'))
+            saved.changes = '\n'.join(log)
+            db.session.commit()
+            print(f'Catalog update {name}: {len(log)} changes', flush=True)
+        except (Exception, SystemExit):
+            db.session.rollback()
+            app.logger.exception('Catalog update %s failed; nothing was changed', name)
+            return
+        _seed_product_faqs()
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    with app.app_context():
+        apply = '--apply' in sys.argv
+        if apply:
+            print('Backup saved:', backup())
+        with db.session.no_autoflush:
+            sync()
+            if '--reviews' in sys.argv:
+                add_reviews(sys.argv[sys.argv.index('--reviews') + 1])
+        print('\n'.join(log))
+        print(f'{len(log)} changes', 'applied.' if apply else 'found. Nothing was changed; add --apply to make them.')
+        if apply:
+            db.session.commit()
+            _seed_product_faqs()
+        else:
+            db.session.rollback()

@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% from 'store/_cards.html' import product_card, set_card with context %}
+{% block title %}{{ T('চুল, মুখ আর ব্রণের যত্নের সেট ও দাম', 'Hair, face and acne care sets and prices in Bangladesh') }} | Bohubrihi Organics{% endblock %}
+{% block description %}{% for b in bundles %}{{ show_name(b.name) }} ৳{{ b.price|int }}{{ ', ' if not loop.last }}{% endfor %}{{ T('। একসাথে ব্যবহারের জন্য সাজানো, সারা দেশে ক্যাশ অন ডেলিভারি।', '. Made to be used together, cash on delivery all over Bangladesh.') }}{% endblock %}
+
+{% block content %}
+<section class="wrap block sets-page">
+  <div class="block-head"><h1>{{ T('কী কী একসাথে নেবেন?', 'What goes together?') }}</h1><p class="intro">{{ T('একসাথে ব্যবহারের জন্য সাজানো সেট। ভেতরের প্রোডাক্টগুলো আলাদাও নেওয়া যায়।', 'Sets made to be used together. You can also buy each product by itself.') }}</p></div>
+  <div class="sets">{% for b in bundles %}{{ set_card(b, ['t-face-care', 't-soaps', 't-hair-care'][loop.index0 % 3]) }}{% endfor %}</div>
+</section>
+<section class="wrap block">
+  <div class="block-head"><h2>{{ T('সবাই যা বেশি নেন', 'What most people buy') }}</h2><a href="{{ url_for('shop') }}">{{ T('সব দেখুন', 'See all') }}</a></div>
+  <div class="grid">{% for p in popular %}{{ product_card(p) }}{% endfor %}</div>
+</section>
+{% endblock %}

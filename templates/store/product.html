@@ -1,544 +1,135 @@
 {% extends 'base.html' %}
-{% block title %}{{ product.name }} – Bohubrihi{% endblock %}
+{% from 'store/_cards.html' import product_card, both_names, picture, size_picker, taka, flashes, delivery_table, delivery_line, shots, shot_view with context %}
+{% set bn = storefront.bn_name(product.name) %}
+{% set note = storefront.NOTES.get(product.name) %}
+{% set concerns = storefront.concerns_for(product.name) %}
+{% set gallery = product_images|sort(attribute='is_primary', reverse=true)|map(attribute='image_url')|list or ([product.image] if product.image else []) %}
+{% block title %}{{ show_name(product.name) }}{% if bn %} ({{ T(product.name, bn) }}){% endif %} {{ T('দাম', 'price in Bangladesh') }} | Bohubrihi Organics{% endblock %}
+{% block description %}{{ seo.plain(about or product.short_description, 105) }} {{ T('দাম ৳%s', 'Price ৳%s')|format(product.price|int) }}{{ T('। সারা দেশে ক্যাশ অন ডেলিভারি।', '. Cash on delivery all over Bangladesh.') }}{% endblock %}
+{% block og_type %}product{% endblock %}
+{% block og_image %}{{ seo.full(sized_image_url(gallery[0], 1000)) if gallery else seo.SITE ~ '/static/img/share.jpg' }}{% endblock %}
+{% block head %}
+<meta property="product:price:amount" content="{{ product.price|int }}"><meta property="product:price:currency" content="BDT">
+<script type="application/ld+json">{{ seo.product_data(show_name(product.name), T(product.name, bn), seo.plain(about, 400), gallery|map('image_url')|list, product.price, product.in_stock, page_address(lang), product.category.name, reviews)|tojson }}</script>
+<script type="application/ld+json">{{ seo.breadcrumbs((T('সব প্রোডাক্ট', 'Shop'), seo.address('/shop', lang)), (cat_name(product.category), seo.address('/shop', lang, '?category=' ~ product.category.slug)), (show_name(product.name), page_address(lang)))|tojson }}</script>
+{% endblock %}
 
 {% block content %}
-<div class="pd-page">
-
-  <!-- ── Breadcrumb ─────────────────────────────────────────────── -->
-  <div class="container">
-    <nav class="pd-breadcrumb">
-      <a href="{{ url_for('index') }}">Home</a>
-      <span>/</span>
-      <a href="{{ url_for('shop') }}">Shop</a>
-      <span>/</span>
-      <a href="{{ url_for('shop') }}?category={{ product.category.slug }}">{{ product.category.name }}</a>
-      <span>/</span>
-      <span>{{ product.name }}</span>
-    </nav>
+<article class="wrap pdp t-{{ product.category.slug }}" data-item data-id="{{ product.id }}" data-name="{{ product.name }}" data-bn="{{ bn }}" data-price="{{ product.price }}" data-image="{{ sized_image_url(product.image, 440) }}" data-cat="{{ product.category.name }}" data-type="product">
+  <div class="pdp-pics">
+    <div class="pdp-main">
+      {% if gallery %}<img id="pdpImg" src="{{ sized_image_url(gallery[0], 1000) }}" alt="{{ T(bn ~ ' (' ~ product.name ~ ')' if bn else product.name, product.name) }}" width="1000" height="1000" fetchpriority="high">
+      {% else %}{{ picture('', product.name, bn) }}{% endif %}
+    </div>
+    {% if gallery|length > 1 %}
+    <div class="thumbs">{% for g in gallery %}<button type="button" data-pic="{{ sized_image_url(g, 1000) }}" aria-label="{{ T('ছবি', 'Picture') }} {{ loop.index }}"><img src="{{ sized_image_url(g, 100) }}" alt="" loading="lazy"></button>{% endfor %}</div>
+    {% endif %}
   </div>
 
-  <!-- ── Two-column: Image + Info ───────────────────────────────── -->
-  <div class="container">
-    <div class="pd-layout">
+  <div class="pdp-info">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('shop') }}">{{ T('সব প্রোডাক্ট', 'Shop') }}</a> / <a href="{{ url_for('shop', category=product.category.slug) }}">{{ cat_name(product.category) }}</a></nav>
+    <h1>{{ both_names(product.name, bn) }}</h1>
+    {% if avg_rating %}<p class="rating"><span class="stars" aria-hidden="true">★</span> {{ avg_rating }} · {{ reviews|length }} {{ T('টি রিভিউ', 'review' if reviews|length == 1 else 'reviews') }}</p>{% endif %}
 
-      <!-- Image column -->
-      <div class="pd-gallery">
-        {% set _pri_list = product_images|selectattr('is_primary')|list %}
-        {% set _main_img = _pri_list[0] if _pri_list else (product_images[0] if product_images else none) %}
-        {% set _main_raw = _main_img.image_url if _main_img else product.image %}
-        {% set _main_src = sized_image_url(_main_raw, 800, 85) %}
+    <p class="pdp-price"><b data-price-out>{{ taka(product.price) }}</b> <s data-orig-out>{% if product.original_price and product.original_price > product.price %}{{ taka(product.original_price) }}{% endif %}</s></p>
+    {% if product.short_description %}<p>{{ product.short_description }}</p>{% endif %}
 
-        <div class="pd-img-card" id="pdImgCard">
-          {% if _main_src %}
-          <img class="pd-img-main" src="{{ _main_src }}" alt="{{ product.name }}"
-               id="pdMainImg" onclick="openLightbox(this.src)" title="Click to enlarge" loading="lazy">
-          <button class="pd-zoom-hint" onclick="openLightbox(document.getElementById('pdMainImg').src)" aria-label="Enlarge image">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-              <line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/>
-            </svg>
-            Enlarge
-          </button>
-          {% else %}
-          <div class="pd-img-placeholder">{{ product.category.icon }}</div>
-          {% endif %}
-        </div>
+    {% if variants %}{{ size_picker(product, variants, product.id) }}
+    {% elif product.weight %}<div class="sizes"><span class="size only">{{ product.weight }}</span></div>{% endif %}
 
-        {% if product_images|length > 1 %}
-        <div class="pd-thumb-strip">
-          {% for img in product_images %}
-          <button type="button"
-                  class="pd-thumb{% if img.is_primary %} active{% endif %}"
-                  onclick="swapProductImage(this, '{{ sized_image_url(img.image_url, 800, 85) }}')">
-            <img src="{{ sized_image_url(img.image_url, 100, 70) }}" alt="View {{ loop.index }}" loading="lazy">
-          </button>
-          {% endfor %}
-        </div>
-        {% endif %}
-      </div>
-
-      <!-- Info column -->
-      <div class="pd-info">
-        <div class="pd-cat-label">{{ product.category.icon }} {{ product.category.name }}</div>
-        <h1 class="pd-name">{{ product.name }}</h1>
-
-        {% if avg_rating %}
-        <div class="pd-rating-row">
-          <span class="pd-stars">
-            {% for i in range(1, 6) %}{{ '★' if i <= avg_rating|round else '☆' }}{% endfor %}
-          </span>
-          <span class="pd-rating-text">{{ avg_rating }} · {{ reviews|length }} review{{ 's' if reviews|length != 1 }}</span>
-        </div>
-        {% endif %}
-
-        <!-- Variant selector -->
-        {% if variants %}
-        <div class="variant-selector">
-          {% for v in variants %}
-          <button type="button"
-                  class="variant-pill{% if loop.first %} active{% endif %}"
-                  data-price="{{ v.price }}"
-                  data-orig="{{ v.original_price or '' }}"
-                  data-in-stock="{{ 'true' if v.in_stock else 'false' }}"
-                  onclick="selectVariant(this)">{{ v.label }}</button>
-          {% endfor %}
-        </div>
-        {% endif %}
-
-        <!-- Price -->
-        {% if variants %}
-          {% set fv = variants[0] %}
-        <div class="pd-price-row">
-          <span class="pd-price" id="pdPriceDisplay">৳{{ fv.price|int }}</span>
-          {% if fv.original_price %}
-          <span class="pd-orig-price" id="pdOrigPrice">৳{{ fv.original_price|int }}</span>
-          <span class="pd-savings" id="pdSavings">Save ৳{{ (fv.original_price - fv.price)|int }}</span>
-          {% else %}
-          <span class="pd-orig-price" id="pdOrigPrice" style="display:none"></span>
-          <span class="pd-savings" id="pdSavings" style="display:none"></span>
-          {% endif %}
-        </div>
-        {% else %}
-        <div class="pd-price-row">
-          <span class="pd-price" id="pdPriceDisplay">৳{{ product.price|int }}</span>
-          {% if product.original_price %}
-          <span class="pd-orig-price" id="pdOrigPrice">৳{{ product.original_price|int }}</span>
-          <span class="pd-savings" id="pdSavings">Save ৳{{ (product.original_price - product.price)|int }}</span>
-          {% endif %}
-        </div>
-        {% endif %}
-
-        <!-- Delivery fee info -->
-        <div class="pd-delivery-info">
-          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-          <span>Delivery: Dhaka ৳85 · Suburbs ৳115 · Outside ৳135 · Free over ৳2,500</span>
-        </div>
-
-        <!-- Short description -->
-        {% if product.short_description %}
-        <div class="pd-short-desc">{{ product.short_description }}</div>
-        {% endif %}
-
-        <!-- Add to cart -->
-        {% if product.in_stock %}
-        <hr class="pd-divider">
-        <div class="pd-cart-layout" id="pdBuySection">
-          <select class="pd-qty-select" id="pdQtySelect">
-            {% for i in range(1, 11) %}<option value="{{ i }}">{{ i }}</option>{% endfor %}
-          </select>
-          {% if variants %}
-          <button class="pd-add-btn" onclick="
-            const qty = parseInt(document.getElementById('pdQtySelect').value);
-            const pill = document.querySelector('.variant-pill.active');
-            const label = pill ? pill.textContent.trim() : '';
-            const price = pill ? parseFloat(pill.dataset.price) : {{ product.price }};
-            const name = '{{ product.name|replace("'","\\'") }}' + (label ? ' – ' + label : '');
-            for(let i=0;i<qty;i++) addToCart({{ product.id }}, name, price, '{{ image_url(product.image) }}', '{{ product.category.name }}');
-          ">&#x1F6D2; Add to Cart</button>
-          {% else %}
-          <button class="pd-add-btn" onclick="
-            const qty = parseInt(document.getElementById('pdQtySelect').value);
-            for(let i=0;i<qty;i++) addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ image_url(product.image) }}','{{ product.category.name }}');
-          ">&#x1F6D2; Add to Cart</button>
-          {% endif %}
-        </div>
-        {% if variants %}
-        <button class="pd-buynow-btn" onclick="
-          const qty = parseInt(document.getElementById('pdQtySelect').value);
-          const pill = document.querySelector('.variant-pill.active');
-          const label = pill ? pill.textContent.trim() : '';
-          const price = pill ? parseFloat(pill.dataset.price) : {{ product.price }};
-          const name = '{{ product.name|replace("'","\\'") }}' + (label ? ' – ' + label : '');
-          for(let i=0;i<qty;i++) addToCart({{ product.id }}, name, price, '{{ image_url(product.image) }}', '{{ product.category.name }}');
-          window.location.href = '/checkout';
-        ">Buy Now</button>
-        {% else %}
-        <button class="pd-buynow-btn" onclick="
-          const qty = parseInt(document.getElementById('pdQtySelect').value);
-          for(let i=0;i<qty;i++) addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ image_url(product.image) }}','{{ product.category.name }}');
-          window.location.href = '/checkout';
-        ">Buy Now</button>
-        {% endif %}
-
-        <!-- Trust badges -->
-        <div class="pd-trust-badges">
-          <span class="pd-trust-badge">
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-            Cash on Delivery
-          </span>
-          <span class="pd-trust-badge">
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-            121K+ Facebook Community
-          </span>
-          <span class="pd-trust-badge">
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-            100% Organic
-          </span>
-          <span class="pd-trust-badge">
-            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-            Fast Delivery
-          </span>
-        </div>
-
-        <hr class="pd-divider">
-        <div class="pd-specs">
-          {% if product.weight %}<span>{{ product.weight|upper }}</span><span class="pd-spec-dot">·</span>{% endif %}
-          <span>{{ product.category.name|upper }}</span><span class="pd-spec-dot">·</span><span>HANDCRAFTED</span>
-        </div>
-        <div class="pd-trust-strip">100% ORGANIC &nbsp;·&nbsp; NO CHEMICALS &nbsp;·&nbsp; CRUELTY FREE &nbsp;·&nbsp; MADE IN BANGLADESH</div>
-        <button class="pd-share-icon-btn" onclick="shareProduct()" aria-label="Share this product" title="Share this product">
-          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-        </button>
-        {% else %}
-        <div class="pd-out-of-stock">
-          Currently out of stock — check back soon!
-        </div>
-        {% endif %}
-      </div>
+    {% if product.in_stock %}
+    <div class="buy" id="buy">
+      <span class="qty"><button type="button" data-step="-1" aria-label="{{ T('একটা কমান', 'One less') }}">−</button><span data-qty-out>1</span><button type="button" data-step="1" aria-label="{{ T('একটা বাড়ান', 'One more') }}">+</button></span>
+      <button type="button" class="btn" data-add>{{ T('কার্টে যোগ করুন', 'Add to cart') }}</button>
+      <button type="button" class="btn soft" data-buy>{{ T('এখনই কিনুন', 'Buy now') }}</button>
     </div>
-  </div>
+    <ul class="promise">
+      <li>{{ delivery_line() }}</li>
+      <li>{{ T('ঢাকায় সাধারণত ২-৪ দিনে, বাইরে ৩-৬ দিনে পৌঁছায়। টাকা দেবেন পার্সেল হাতে পেয়ে।', 'Usually 2-4 days in Dhaka, 3-6 days outside. Pay when the parcel is in your hands.') }}</li>
+      <li>{% if lang == 'bn' %}ভাঙা বা কম থাকলে পার্সেল খোলার ভিডিওসহ <a href="https://m.me/bohubrihicosmeticsofficial1908" target="_blank" rel="noopener">মেসেঞ্জারে জানান</a>।{% else %}Broken or missing? <a href="https://m.me/bohubrihicosmeticsofficial1908" target="_blank" rel="noopener">Message us</a> with a video of you opening the parcel.{% endif %}</li>
+    </ul>
+    {% else %}<p class="notice bad">{{ T('এই প্রোডাক্টটা এখন নেই।', "This product isn't available right now.") }} <a href="{{ url_for('shop') }}">{{ T('যা আছে দেখুন', 'See what is') }}</a></p>{% endif %}
 
-  <!-- ── Key Ingredients ────────────────────────────────────────── -->
-  {% if product.linked_ingredients %}
-  <section class="pd-ingredients-section">
-    <div class="container">
-      <h2 class="pd-section-title">Key <span>Ingredients</span></h2>
-      <div class="pd-ingredients-scroll">
-        {% for ing in product.linked_ingredients %}
-        <div class="pd-ingredient-card">
-          {% if ing.image %}
-          <div class="pd-ingredient-img" style="background-image:url('{{ image_url(ing.image) }}')"></div>
-          {% else %}
-          <div class="pd-ingredient-img pd-ingredient-img-empty">🌿</div>
-          {% endif %}
-          <div class="pd-ingredient-info">
-            <h4>{{ ing.name }}</h4>
-            {% if ing.benefits %}<p>{{ ing.benefits[:80] }}{% if ing.benefits|length > 80 %}…{% endif %}</p>{% endif %}
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-  </section>
-  {% endif %}
+    {% if concerns %}
+    <div class="suits"><h2>{{ T('যে সমস্যায় ব্যবহার করতে পারেন', 'You can use it for') }}</h2>
+      <div class="filter-row small">{% for c in concerns %}<a href="{{ url_for('shop', concern=c.slug) }}" >{{ T(c.bn, c.en) }}</a>{% endfor %}</div></div>
+    {% endif %}
+    {% if note %}<p class="notice">{{ T(note[0], note[1]) }}</p>{% endif %}
 
-  <!-- ── Full Description ───────────────────────────────────────── -->
-  {% if product.description %}
-  <section class="pd-desc-section">
-    <div class="container">
-      <div class="pd-desc-inner">
-        <div class="pd-desc-text">
-          <h2 class="pd-section-title">About This <span>Product</span></h2>
-          <div class="pd-desc-body pd-rich-text">{{ product.description | safe }}</div>
-          {% if product.ingredients %}
-          <div class="pd-ingredients-text">
-            <strong>Ingredients:</strong> {{ product.ingredients }}
-          </div>
-          {% endif %}
-        </div>
-        {% if product.image %}
-        <div class="pd-desc-img">
-          <img src="{{ sized_image_url(product.image, 800, 85) }}" alt="{{ product.name }}" loading="lazy">
-        </div>
-        {% endif %}
-      </div>
-    </div>
-  </section>
-  {% endif %}
-
-  <!-- ── You Might Also Like ────────────────────────────────────── -->
-  {% if related %}
-  <section class="pd-related-section">
-    <div class="container">
-      <div class="pd-section-header">
-        <h2 class="pd-section-title" style="margin:0;">You Might <span>Also Like</span></h2>
-        <a href="{{ url_for('shop') }}?category={{ product.category.slug }}" class="pd-see-all">See all →</a>
-      </div>
-      <div class="pd-related-scroll">
-        {% for p in related %}
-        <div class="card pd-related-card">
-          <a href="{{ url_for('product_detail', pid=p.id) }}" class="card__media">
-            {% if p.image %}
-              <img src="{{ sized_image_url(p.image, 400, 80) }}" alt="{{ p.name }}"
-                   loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
-              <div class="product-img-placeholder product-img-letter" style="display:none">{{ p.name[0]|upper }}</div>
-            {% else %}
-              <div class="product-img-placeholder product-img-letter">{{ p.name[0]|upper }}</div>
-            {% endif %}
-            {% if p.original_price %}<span class="badge-sale">SALE</span>{% endif %}
-          </a>
-          <div class="card__body">
-            <div class="card__meta eyebrow">{{ p.category.name }}</div>
-            <a href="{{ url_for('product_detail', pid=p.id) }}" class="card__title">{{ p.name }}</a>
-            {% if p.weight %}<div class="product-weight">{{ p.weight }}</div>{% endif %}
-            <div class="product-footer">
-              <div class="price-wrap">
-                <span class="card__price">৳{{ p.price|int }}</span>
-                {% if p.original_price %}<span class="original-price">{{ p.original_price|int }}</span>{% endif %}
-              </div>
-              <button class="add-cart-btn" onclick="addToCart({{ p.id }},'{{ p.name|replace("'","\\'") }}',{{ p.price }},'{{ image_url(p.image) }}','{{ p.category.name }}')">+ Add</button>
-            </div>
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-  </section>
-  {% endif %}
-
-  <!-- ── FAQ Accordion ──────────────────────────────────────────── -->
-  {% if faqs %}
-  <section class="pd-faq-section">
-    <div class="container">
-      <h2 class="pd-section-title" style="margin-bottom:28px;">Frequently Asked <span>Questions</span></h2>
-      <div class="pd-faq-list">
-        {% for faq in faqs %}
-        <div class="pd-faq-item">
-          <button class="pd-faq-q" onclick="toggleFaq(this)" aria-expanded="false">
-            {{ faq.question }}
-            <span class="pd-faq-icon">+</span>
-          </button>
-          <div class="pd-faq-a">
-            <p>{{ faq.answer }}</p>
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-  </section>
-  {% endif %}
-
-  <!-- ── Reviews ────────────────────────────────────────────────── -->
-  <section class="pd-reviews-section">
-    <div class="container">
-      {% if reviews %}
-      <h2 class="pd-section-title" style="margin-bottom:28px;">Customer <span>Reviews</span></h2>
+    {% if quotes %}<div class="quotes said swipe">{% for t in quotes %}<figure><blockquote>{{ t.review_text }}</blockquote><figcaption><b>{{ t.customer_name }}</b></figcaption></figure>{% endfor %}</div>{% endif %}
+    <div class="folds">
+      {% if about and about|striptags|trim|length > 1 %}
+      <details open><summary>{{ T('প্রোডাক্ট সম্পর্কে', 'About this product') }}</summary><div class="prose" id="about">{{ about | safe }}</div><button type="button" class="link more-text" id="aboutMore" hidden>{{ T('আরও পড়ুন', 'Read more') }}</button></details>
       {% endif %}
-
-      {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for cat, msg in messages %}
-          <div style="padding:12px 16px; border-radius:10px; margin-bottom:16px;
-                      background:{{ '#f0fdfa' if cat=='success' else '#fef2f2' }};
-                      color:{{ '#0f766e' if cat=='success' else '#b91c1c' }}; font-weight:600;">
-            {{ msg }}
-          </div>
-        {% endfor %}
-      {% endwith %}
-
-      <div class="pd-reviews-grid{% if not reviews %} pd-reviews-grid--form-only{% endif %}">
-        {% if reviews %}
-        <!-- Review list -->
-        <div>
-          {% for r in reviews %}
-          <div class="pd-review-card">
-            <div class="pd-review-header">
-              <strong>{{ r.customer_name }}</strong>
-              <span class="pd-review-stars">{% for i in range(1,6) %}{{ '★' if i<=r.rating else '☆' }}{% endfor %}</span>
-            </div>
-            {% if r.comment %}<p class="pd-review-comment">{{ r.comment }}</p>{% endif %}
-            <div class="pd-review-date">{{ r.created_at.strftime('%d %b %Y') }}</div>
-          </div>
-          {% endfor %}
-        </div>
-        {% endif %}
-
-        <!-- Submit form -->
-        <div class="pd-review-form-wrap">
-          <h3>Leave a Review</h3>
-          <form method="POST" action="{{ url_for('submit_review', pid=product.id) }}">
-            <div class="form-group" style="margin-bottom:14px;">
-              <label style="font-size:.85rem; font-weight:600; color:var(--navy); display:block; margin-bottom:6px;">Your Name *</label>
-              <input type="text" name="customer_name" required placeholder="e.g. Fatima R."
-                     style="width:100%; padding:10px 14px; border:1.5px solid #e2e8f0; border-radius:10px; font-size:.9rem; box-sizing:border-box;">
-            </div>
-            <div class="form-group" style="margin-bottom:14px;">
-              <label style="font-size:.85rem; font-weight:600; color:var(--navy); display:block; margin-bottom:8px;">Rating *</label>
-              <div id="starPicker" style="display:flex; gap:6px; font-size:1.8rem; cursor:pointer; color:#d1d5db;">
-                {% for i in range(1,6) %}
-                <span data-val="{{ i }}" style="transition:color .15s;">★</span>
-                {% endfor %}
-              </div>
-              <input type="hidden" name="rating" id="ratingInput" value="">
-            </div>
-            <div class="form-group" style="margin-bottom:18px;">
-              <label style="font-size:.85rem; font-weight:600; color:var(--navy); display:block; margin-bottom:6px;">Comment (optional)</label>
-              <textarea name="comment" rows="3" placeholder="Share your experience…"
-                        style="width:100%; padding:10px 14px; border:1.5px solid #e2e8f0; border-radius:10px; font-size:.9rem; resize:vertical; box-sizing:border-box;"></textarea>
-            </div>
-            <button type="submit" class="pd-review-submit">Submit Review</button>
-          </form>
-        </div>
-      </div>
-    </div>
-  </section>
-
-</div>
-
-<!-- ── Sticky Buy Bar ─────────────────────────────────────────────── -->
-{% if product.in_stock %}
-<div class="pd-sticky-bar" id="pdStickyBar" data-product-id="{{ product.id }}">
-  <div class="pd-sticky-info">
-    <div class="pd-sticky-name" id="pdStickyName">{{ product.name }}</div>
-    <div class="pd-sticky-price" id="pdStickyPrice">
-      {% if variants %}
-      ৳{{ variants[0].price|int }}{% if variants[0].original_price %}<span class="orig">৳{{ variants[0].original_price|int }}</span>{% endif %}
-      {% else %}
-      ৳{{ product.price|int }}{% if product.original_price %}<span class="orig">৳{{ product.original_price|int }}</span>{% endif %}
+      {% if product.linked_ingredients or parts %}
+      <details><summary>{{ T('উপাদান', 'Ingredients') }}</summary><div class="prose">
+        {% for ing in product.linked_ingredients %}<p><b>{{ ing.name }}</b>{% if ing.benefits %} {{ ing.benefits }}{% endif %}</p>{% endfor %}
+        {% if parts %}<p>{{ parts }}</p>{% endif %}
+      </div></details>
       {% endif %}
+      <details><summary>{{ T('ডেলিভারি চার্জ', 'Delivery charges') }}</summary>{{ delivery_table() }}</details>
+      {% for faq in faqs %}<details><summary>{{ local(faq.question) }}</summary><div class="prose"><p>{{ local(faq.answer) }}</p></div></details>{% endfor %}
     </div>
   </div>
-  {% if variants %}
-  <button class="pd-sticky-addbtn" onclick="
-    const pill = document.querySelector('.variant-pill.active');
-    const label = pill ? pill.textContent.trim() : '';
-    const price = pill ? parseFloat(pill.dataset.price) : {{ product.price }};
-    const name = '{{ product.name|replace("'","\\'") }}' + (label ? ' – ' + label : '');
-    addToCart({{ product.id }}, name, price, '{{ image_url(product.image) }}', '{{ product.category.name }}');
-  ">Add to Cart</button>
-  {% else %}
-  <button class="pd-sticky-addbtn" onclick="addToCart({{ product.id }},'{{ product.name|replace("'","\\'") }}',{{ product.price }},'{{ image_url(product.image) }}','{{ product.category.name }}')">Add to Cart</button>
+
+  {% if product.in_stock %}
+  <div class="buybar" id="buybar" aria-hidden="true"><span><b>{{ show_name(product.name) }}</b> <span data-size-out></span></span><b data-price-out>{{ taka(product.price) }}</b><button type="button" class="btn" data-add tabindex="-1">{{ T('যোগ করুন', 'Add') }}</button></div>
   {% endif %}
-</div>
+</article>
+
+{% if posts %}
+<section class="wrap block"><div class="block-head"><h2>{{ T('কাস্টমাররা যা বলেছেন', 'What customers say') }}</h2><a href="{{ url_for('customers') }}">{{ T('সব দেখুন', 'See all') }}</a></div>
+{{ shots(posts, T('কাস্টমার রিভিউ', 'Customer reviews')) }}</section>
+{{ shot_view() }}
+{% endif %}
+{% if related %}
+<section class="wrap block"><div class="block-head"><h2>{{ T('এর সাথে দেখতে পারেন', 'Goes well with') }}</h2></div><div class="grid">{% for p in related %}{{ product_card(p) }}{% endfor %}</div></section>
 {% endif %}
 
-<!-- ── Lightbox ───────────────────────────────────────────────────── -->
-<div class="pd-lightbox" id="pdLightbox" onclick="closeLightbox()">
-  <button class="pd-lightbox-close" onclick="closeLightbox()" aria-label="Close">✕</button>
-  <img id="pdLightboxImg" src="" alt="Product image">
-</div>
+<section class="wrap block reviews{% if not reviews %} none{% endif %}" id="reviews">
+  <div>
+    {% if reviews %}<h2>{{ T('রিভিউ', 'Reviews') }}</h2>{% endif %}
+    {{ flashes() }}
+    {% for r in reviews %}
+    <figure><figcaption><b>{{ r.customer_name }}</b> <span class="stars" role="img" aria-label="{{ T('৫-এর মধ্যে %s স্টার', '%s out of 5 stars')|format(r.rating) }}">{{ '★' * r.rating }}</span> <time>{{ r.created_at.strftime('%d %b %Y') }}</time></figcaption>{% if r.comment %}<blockquote>{{ r.comment }}</blockquote>{% endif %}</figure>
+    {% endfor %}
+  </div>
+  <details class="write"><summary>{{ T('রিভিউ লিখুন', 'Write a review') }}</summary>
+  <form class="form" method="POST" action="{{ url_for('submit_review', pid=product.id) }}">
+    <label>{{ T('আপনার নাম', 'Your name') }}<input name="customer_name" required maxlength="100"></label>
+    <fieldset class="star-pick"><legend>{{ T('কয় স্টার দেবেন?', 'Rating') }}</legend>
+      {% for i in range(5, 0, -1) %}<input type="radio" name="rating" id="star{{ i }}" value="{{ i }}" required><label for="star{{ i }}" aria-label="{{ i }} {{ T('স্টার', 'star' if i == 1 else 'stars') }}">★</label>{% endfor %}
+    </fieldset>
+    <label>{{ T('কেমন লেগেছে? (না লিখলেও চলবে)', 'Comment (optional)') }}<textarea name="comment" rows="3"></textarea></label>
+    <button class="btn">{{ T('রিভিউ পাঠান', 'Send review') }}</button>
+  </form>
+  </details>
+</section>
+{% endblock %}
 
 {% block scripts %}
 <script>
-  fbq('track', 'ViewContent', {
-    content_ids: ['{{ product.id }}'],
-    content_name: '{{ product.name|replace("'", "\\'") }}',
-    content_type: 'product',
-    value: {{ product.price }},
-    currency: 'BDT'
-  });
+  trackItems('view_item', [{ id: {{ product.id }}, name: {{ product.name|tojson }}, price: {{ product.price }}, cat: {{ product.category.name|tojson }}, qty: 1 }], 'ViewContent');
+  (function () {
+    // Long texts show their start; the rest is one tap away.
+    const about = document.getElementById('about'), more = document.getElementById('aboutMore');
+    if (about && about.offsetHeight > 330) {
+      about.classList.add('clip');
+      more.hidden = false;
+      more.addEventListener('click', () => { about.classList.remove('clip'); more.hidden = true; });
+    }
+    const main = document.getElementById('pdpImg');
+    $$('[data-pic]').forEach(b => b.addEventListener('click', () => { main.src = b.dataset.pic; }));
+    const buy = document.getElementById('buy'), bar = document.getElementById('buybar');
+    if (!buy || !bar) return;
+    const size = $('.pdp-info .size[aria-pressed="true"]');
+    if (size) $('[data-size-out]', bar).textContent = size.dataset.size;
+    new IntersectionObserver(([e]) => {
+      const on = !e.isIntersecting;  // also before the button is reached, on short phones
+      document.body.classList.toggle('has-buybar', on);
+      bar.setAttribute('aria-hidden', String(!on));
+      $('button', bar).tabIndex = on ? 0 : -1;
+    }).observe(buy);
+  })();
 </script>
-<script>
-(function () {
-  // Star picker
-  const stars = document.querySelectorAll('#starPicker span');
-  const input = document.getElementById('ratingInput');
-  if (stars.length) {
-    stars.forEach(s => {
-      s.addEventListener('mouseover', () => highlight(+s.dataset.val));
-      s.addEventListener('mouseout',  () => highlight(+input.value || 0));
-      s.addEventListener('click',     () => { input.value = s.dataset.val; highlight(+s.dataset.val); });
-    });
-    function highlight(n) {
-      stars.forEach(s => s.style.color = +s.dataset.val <= n ? '#f59e0b' : '#d1d5db');
-    }
-  }
-})();
-
-function swapProductImage(btn, url) {
-  document.querySelectorAll('.pd-thumb').forEach(t => t.classList.remove('active'));
-  btn.classList.add('active');
-  const main = document.getElementById('pdMainImg');
-  if (main) {
-    main.style.opacity = '0';
-    main.style.transition = 'opacity .18s';
-    setTimeout(() => { main.src = url; main.style.opacity = '1'; }, 180);
-  }
-}
-
-function selectVariant(btn) {
-  document.querySelectorAll('.variant-pill').forEach(p => p.classList.remove('active'));
-  btn.classList.add('active');
-  const price = parseFloat(btn.dataset.price);
-  const orig  = btn.dataset.orig ? parseFloat(btn.dataset.orig) : null;
-  const priceEl = document.getElementById('pdPriceDisplay');
-  const origEl  = document.getElementById('pdOrigPrice');
-  const saveEl  = document.getElementById('pdSavings');
-  if (priceEl) priceEl.textContent = '৳' + Math.round(price);
-  if (origEl && saveEl) {
-    if (orig) {
-      origEl.textContent = '৳' + Math.round(orig);
-      saveEl.textContent = 'Save ৳' + Math.round(orig - price);
-      origEl.style.display = '';
-      saveEl.style.display = '';
-    } else {
-      origEl.style.display = 'none';
-      saveEl.style.display = 'none';
-    }
-  }
-  syncStickyBar();
-}
-
-// Sticky bar always mirrors this exact page's own name/price elements —
-// never a separately-baked value that could drift out of sync on variant change.
-function syncStickyBar() {
-  const nameSrc  = document.querySelector('.pd-name');
-  const priceSrc = document.getElementById('pdPriceDisplay');
-  const origSrc  = document.getElementById('pdOrigPrice');
-  const stickyName  = document.getElementById('pdStickyName');
-  const stickyPrice = document.getElementById('pdStickyPrice');
-  if (stickyName && nameSrc) stickyName.textContent = nameSrc.textContent.trim();
-  if (stickyPrice && priceSrc) {
-    let html = priceSrc.textContent;
-    if (origSrc && origSrc.style.display !== 'none' && origSrc.textContent.trim()) {
-      html += ' <span class="orig">' + origSrc.textContent + '</span>';
-    }
-    stickyPrice.innerHTML = html;
-  }
-}
-document.addEventListener('DOMContentLoaded', syncStickyBar);
-
-function shareProduct() {
-  const url   = window.location.href;
-  const title = '{{ product.name|replace("'", "\\'") }} – Bohubrihi Organics';
-  const btn   = document.querySelector('.pd-share-icon-btn');
-  if (navigator.share) {
-    navigator.share({ title, url });
-  } else {
-    navigator.clipboard.writeText(url).then(() => {
-      const orig = btn.innerHTML;
-      const origLabel = btn.getAttribute('aria-label');
-      btn.innerHTML = '✓';
-      btn.setAttribute('aria-label', 'Link copied!');
-      setTimeout(() => { btn.innerHTML = orig; btn.setAttribute('aria-label', origLabel); }, 2000);
-    });
-  }
-}
-
-function toggleFaq(btn) {
-  const item    = btn.closest('.pd-faq-item');
-  const answer  = item.querySelector('.pd-faq-a');
-  const icon    = btn.querySelector('.pd-faq-icon');
-  const isOpen  = btn.getAttribute('aria-expanded') === 'true';
-  btn.setAttribute('aria-expanded', !isOpen);
-  answer.style.maxHeight  = isOpen ? '0' : answer.scrollHeight + 'px';
-  answer.style.opacity    = isOpen ? '0' : '1';
-  icon.textContent        = isOpen ? '+' : '−';
-}
-
-function openLightbox(src) {
-  document.getElementById('pdLightboxImg').src = src;
-  document.getElementById('pdLightbox').classList.add('active');
-  document.body.style.overflow = 'hidden';
-}
-function closeLightbox() {
-  document.getElementById('pdLightbox').classList.remove('active');
-  document.body.style.overflow = '';
-}
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
-
-(function () {
-  const bar = document.getElementById('pdStickyBar');
-  const trigger = document.getElementById('pdBuySection');
-  if (!bar || !trigger || !('IntersectionObserver' in window)) return;
-  const obs = new IntersectionObserver(([entry]) => {
-    const pastIt = entry.boundingClientRect.top < 0 && !entry.isIntersecting;
-    bar.classList.toggle('show', pastIt);
-    document.body.classList.toggle('pd-sticky-active', pastIt);
-  }, { threshold: 0 });
-  obs.observe(trigger);
-})();
-</script>
-{% endblock %}
-
 {% endblock %}

@@ -1,42 +1,12 @@
 {% extends 'base.html' %}
-{% block title %}Blog – Bohubrihi Organic Skincare{% endblock %}
-
+{% block title %}{{ T('ব্লগ', 'Blog') }} | Bohubrihi Organics{% endblock %}
 {% block content %}
-<div class="blog-page-hero">
-  <div class="container">
-    <h1>Our Blog</h1>
-    <p>Skincare tips, ingredient guides, and natural beauty inspiration.</p>
-  </div>
-</div>
-
-<div class="blog-page">
-  <div class="container">
-    {% if posts %}
-    <div class="blog-grid">
-      {% for post in posts %}
-      <a href="{{ url_for('blog_post', slug=post.slug) }}" class="blog-card">
-        <div class="blog-card-img">
-          {% if post.cover_image %}
-          <img src="{{ sized_image_url(post.cover_image, 400, 80) }}" alt="{{ post.title }}" loading="lazy">
-          {% else %}
-          <div class="blog-card-img-placeholder">📝</div>
-          {% endif %}
-        </div>
-        <div class="blog-card-body">
-          <div class="blog-card-date">{{ post.created_at.strftime('%d %b %Y') }}</div>
-          <h3 class="blog-card-title">{{ post.title }}</h3>
-          <span class="blog-card-link">Read More →</span>
-        </div>
-      </a>
-      {% endfor %}
-    </div>
-    {% else %}
-    <div style="text-align:center; padding:80px 20px; color:var(--muted);">
-      <div style="font-size:3rem; margin-bottom:16px;">📝</div>
-      <p style="font-size:1.1rem; font-weight:600; color:var(--navy); margin-bottom:8px;">No posts yet</p>
-      <p>Check back soon for skincare tips and ingredient guides.</p>
-    </div>
-    {% endif %}
+<div class="wrap page">
+  <h1>{{ T('ব্লগ', 'Blog') }}</h1>
+  <div class="posts">
+    {% for post in posts %}
+    <a href="{{ url_for('blog_post', slug=post.slug) }}">{% if post.cover_image %}<img src="{{ sized_image_url(post.cover_image, 440) }}" alt="" loading="lazy">{% endif %}<small>{{ post.created_at.strftime('%d %b %Y') }}</small><h2>{{ post.title }}</h2></a>
+    {% else %}<p>{{ T('এখনো কোনো লেখা নেই।', 'No posts yet.') }}</p>{% endfor %}
   </div>
 </div>
 {% endblock %}

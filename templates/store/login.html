@@ -1,40 +1,16 @@
 {% extends 'base.html' %}
-{% block title %}Login – Bohubrihi{% endblock %}
-
+{% from 'store/_cards.html' import flashes with context %}
+{% block title %}{{ T('লগইন', 'Log in') }} | Bohubrihi Organics{% endblock %}
 {% block content %}
-<div style="background:var(--navy); padding:28px 0; margin-bottom:0;">
-  <div class="container">
-    <h1 style="color:#fff; font-size:1.8rem; font-weight:800;">👤 Login</h1>
-  </div>
-</div>
-
-<div class="container" style="padding-top:36px; padding-bottom:60px;">
-  <div style="max-width:420px; margin:0 auto; background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:28px;">
-
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for cat, msg in messages %}
-      <div style="background:{{ '#fee2e2' if cat == 'error' else '#dcfce7' }}; color:{{ '#991b1b' if cat == 'error' else '#166534' }}; padding:10px 14px; border-radius:8px; margin-bottom:16px; font-size:.87rem;">
-        {{ msg }}
-      </div>
-      {% endfor %}
-    {% endwith %}
-
-    <form method="POST" action="{{ url_for('store_login') }}">
-      <input type="hidden" name="next" value="{{ next_url }}">
-      <div class="form-group">
-        <label>Email Address *</label>
-        <input type="email" name="email" required placeholder="your@email.com">
-      </div>
-      <div class="form-group">
-        <label>Password *</label>
-        <input type="password" name="password" required placeholder="Your password">
-      </div>
-      <button type="submit" class="btn-checkout" style="margin-top:8px;">Login</button>
-    </form>
-
-    <p style="text-align:center; margin-top:18px; font-size:.9rem; color:var(--muted);">
-      Don't have an account? <a href="{{ url_for('store_register') }}" style="color:var(--teal); font-weight:600;">Register</a>
-    </p>
-  </div>
+<div class="wrap page tiny">
+  <h1>{{ T('লগইন করুন', 'Log in') }}</h1>
+  {{ flashes() }}
+  <form class="form" method="POST" action="{{ url_for('store_login') }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <label>{{ T('ইমেইল', 'Email') }}<input type="email" name="email" required autocomplete="email"></label>
+    <label>{{ T('পাসওয়ার্ড', 'Password') }}<input type="password" name="password" required autocomplete="current-password"></label>
+    <button class="btn wide">{{ T('লগইন করুন', 'Log in') }}</button>
+  </form>
+  <p class="hint">{{ T('নতুন?', 'New here?') }} <a href="{{ url_for('store_register') }}">{{ T('একাউন্ট খুলুন', 'Create an account') }}</a>{{ T('। একাউন্ট ছাড়াও অর্ডার করা যায়।', '. You can also order without one.') }}</p>
 </div>
 {% endblock %}

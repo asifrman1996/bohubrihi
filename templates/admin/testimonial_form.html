@@ -26,6 +26,7 @@
             {{ '★' * i }}{{ '☆' * (5-i) }} ({{ i }}/5)
           </option>
           {% endfor %}
+          <option value="0" {% if item and not item.star_rating %}selected{% endif %}>No stars (words only)</option>
         </select>
       </div>
 

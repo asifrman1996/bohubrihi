@@ -1,21 +1,14 @@
 {% extends 'base.html' %}
-{% block title %}{{ post.title }} – Bohubrihi Blog{% endblock %}
-
+{% block title %}{{ post.title }} | Bohubrihi Organics{% endblock %}
+{% block description %}{{ seo.plain(post.body) }}{% endblock %}
+{% block og_type %}article{% endblock %}
+{% block og_image %}{{ seo.full(sized_image_url(post.cover_image, 1000)) if post.cover_image else seo.SITE ~ '/static/img/share.jpg' }}{% endblock %}
+{% block head %}<script type="application/ld+json">{{ {'@context': 'https://schema.org', '@type': 'BlogPosting', 'headline': post.title, 'datePublished': post.created_at.strftime('%Y-%m-%d'), 'author': {'@id': seo.SITE ~ '/#shop'}, 'publisher': {'@id': seo.SITE ~ '/#shop'}, 'mainEntityOfPage': page_address(lang)}|tojson }}</script>{% endblock %}
 {% block content %}
-<article class="blog-post-page">
-  {% if post.cover_image %}
-  <img class="blog-post-cover" src="{{ sized_image_url(post.cover_image, 800, 85) }}" alt="{{ post.title }}" loading="lazy">
-  {% endif %}
-
-  <div class="blog-post-body">
-    <h1>{{ post.title }}</h1>
-    <p class="blog-post-meta">
-      Published {{ post.created_at.strftime('%d %B %Y') }} &nbsp;·&nbsp;
-      <a href="{{ url_for('blog_index') }}" style="color:var(--teal);">← All posts</a>
-    </p>
-    <div class="blog-post-content">
-      {{ post.body | safe }}
-    </div>
-  </div>
+<article class="wrap page narrow">
+  <p class="crumbs"><a href="{{ url_for('blog_index') }}">{{ T('ব্লগ', 'Blog') }}</a> / {{ post.created_at.strftime('%d %B %Y') }}</p>
+  <h1>{{ post.title }}</h1>
+  {% if post.cover_image %}<img class="cover" src="{{ sized_image_url(post.cover_image, 1000) }}" alt="">{% endif %}
+  <div class="prose">{{ post.body | safe }}</div>
 </article>
 {% endblock %}

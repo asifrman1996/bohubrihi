@@ -1,25 +1,15 @@
 {% extends 'base.html' %}
-{% block title %}{{ page.title if page else 'Page Not Found' }} – Bohubrihi{% endblock %}
-
+{% from 'store/_cards.html' import delivery_table with context %}
+{% block title %}{{ title }} | Bohubrihi Organics{% endblock %}
+{% block description %}{{ seo.plain(body) if body else title ~ ' | Bohubrihi Organics' }}{% endblock %}
 {% block content %}
-<div class="static-page">
-  {% if page %}
-  <h1>{{ page.title }}</h1>
-  {% if page.updated_at %}
-  <p class="updated">Last updated {{ page.updated_at.strftime('%d %B %Y') }}</p>
-  {% endif %}
-  <div class="static-page-body">
-    {% if page.body %}
-    {{ page.body | safe }}
-    {% else %}
-    <div class="static-page-empty">
-      <p>This page is coming soon. <a href="{{ url_for('index') }}">Return to home →</a></p>
-    </div>
-    {% endif %}
-  </div>
-  {% else %}
-  <h1>Page Not Found</h1>
-  <p><a href="{{ url_for('index') }}" style="color:var(--teal);">Return to home →</a></p>
-  {% endif %}
+<div class="wrap page narrow">
+  <h1>{{ title }}</h1>
+  {% if page and page.slug == 'about' %}<img class="cover wide" src="{{ url_for('static', filename='img/share.jpg') }}" alt="{{ T('বহুব্রীহির ফেসওয়াশ, ক্রিম, হেয়ার অয়েল আর সাবান', 'Bohubrihi face wash, creams, hair oil and soap') }}" width="1200" height="630">{% endif %}
+  {% if page and page.slug == 'shipping' %}{{ delivery_table() }}{% endif %}
+  {% if page and body %}<div class="prose">{{ body | safe }}</div>
+  {% if page.slug == 'privacy' %}<div class="prose">{% if get_setting('clarity_id') %}<h2>Microsoft Clarity</h2><p>{{ T('আপনি সাইটে কোথায় চাপ দিয়েছেন, কতটুকু স্ক্রল করেছেন আর মাউস কোথায় ছিল তা রেকর্ড হয়, যাতে আমরা বুঝি কোথায় অসুবিধা হচ্ছে। ফর্মে যা লেখেন তা রেকর্ডে ঢাকা থাকে।', 'It records where you tap, how far you scroll and where the mouse was, so we can see what is hard to use. What you type into forms is hidden in the recording.') }}</p>{% endif %}<h2>{{ T('বন্ধ করতে চাইলে', 'To switch these off') }}</h2><p>{{ T('বন্ধ করলে এগুলো এই ফোন বা কম্পিউটারে আর চলবে না, আগে সেভ হওয়া কুকিও মুছে যাবে। কেনাকাটা একইভাবে করতে পারবেন।', 'They will stop running on this phone or computer and their saved cookies are removed. You can still shop as usual.') }}</p></div>
+  <p id="trackingSwitch"><span></span> <button class="btn soft"></button></p>{% endif %}
+  {% elif not page or page.slug != 'shipping' %}<p>{{ T('এই পেজটা এখনো লেখা হচ্ছে।', "We're still writing this page.") }} <a href="https://m.me/bohubrihicosmeticsofficial1908" target="_blank" rel="noopener">{{ T('কিছু জানতে চাইলে মেসেঞ্জারে লিখুন', 'Ask us on Messenger') }}</a>{{ T('।', '.') }}</p>{% endif %}
 </div>
 {% endblock %}

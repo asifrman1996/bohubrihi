@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% from 'store/_cards.html' import product_card with context %}
+{% block title %}{{ T('পেজটা পাওয়া যায়নি', 'Page not found') }} | Bohubrihi Organics{% endblock %}
+{% block content %}
+<section class="wrap block">
+  <div class="block-head"><h1>{{ T('এই পেজটা আর নেই', 'This page is gone') }}</h1><p class="intro">{{ T('ওপরে খুঁজে দেখুন, অথবা এগুলো থেকে শুরু করুন।', 'Try the search at the top, or start with these.') }}</p></div>
+  <div class="grid">{% for p in popular %}{{ product_card(p) }}{% endfor %}</div>
+</section>
+{% endblock %}

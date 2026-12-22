@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% from 'store/_cards.html' import shots, shot_view with context %}
+{% block title %}{{ T('কাস্টমার রিভিউ', 'Customer reviews') }} | Bohubrihi Organics{% endblock %}
+{% block description %}{{ T('বহুব্রীহির কাস্টমারদের নিজেদের লেখা রিভিউ আর পার্সেল হাতে পাওয়ার ছবি।', 'Reviews written by Bohubrihi customers, and photos of the parcels they received.') }}{% endblock %}
+{% block content %}
+<div class="wrap page all-shots">
+  <h1>{{ T('কাস্টমাররা যা বলেছেন', 'What customers say') }}</h1>
+  <p class="hint">{{ T('ছবিতে চাপ দিলে বড় করে দেখা যাবে।', 'Tap a picture to see it bigger.') }}</p>
+  {{ shots(storefront.CUSTOMER_POSTS.reviews, T('কাস্টমার রিভিউ', 'Customer reviews')) }}
+  {# Only quotes with stars; the others appear on the pages of the products they name. #}
+  {% if typed %}
+  <div class="quotes">
+    {% for t in typed %}
+    <figure><blockquote>{{ t.review_text }}</blockquote><figcaption>{% if t.customer_photo %}<img src="{{ sized_image_url(t.customer_photo, 100) }}" alt="" loading="lazy">{% endif %}<b>{{ t.customer_name }}</b><span role="img" aria-label="{{ T('৫-এর মধ্যে %s স্টার', '%s out of 5 stars')|format(t.star_rating) }}">{{ '★' * t.star_rating }}</span></figcaption></figure>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <h2>{{ T('পার্সেল হাতে পাওয়ার ছবি', 'Parcels, safely delivered') }}</h2>
+  {{ shots(storefront.CUSTOMER_POSTS.parcels, T('পার্সেল হাতে পাওয়ার ছবি', 'Parcel photos')) }}
+  <a class="btn" href="{{ url_for('shop') }}">{{ T('প্রোডাক্ট দেখুন', 'See products') }}</a>
+</div>
+{{ shot_view() }}
+{% endblock %}

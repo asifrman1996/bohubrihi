@@ -1,177 +1,161 @@
 {% extends 'base.html' %}
-{% block title %}Checkout – Bohubrihi{% endblock %}
-
+{% from 'store/_cards.html' import flashes with context %}
+{% block title %}{{ T('অর্ডার করুন', 'Checkout') }} | Bohubrihi Organics{% endblock %}
+{% block body_class %}no-search{% endblock %}
 {% block content %}
-<div style="background:var(--navy); padding:28px 0; margin-bottom:0;">
-  <div class="container">
-    <h1 style="color:#fff; font-size:1.8rem; font-weight:800;">📦 Checkout</h1>
-  </div>
-</div>
-
-<div class="container" style="padding-top:36px; padding-bottom:60px;">
+{% set f = request.form %}
+<div class="wrap page" data-clarity-mask="true">
+  <h1>{{ T('অর্ডার করুন', 'Your order') }}</h1>
+  {{ flashes() }}
   {% if updated_cart is not none %}
-  <div role="alert" style="background:#fef9c3; border:1px solid #fde047; border-radius:12px; padding:14px 16px; margin-bottom:20px; color:#854d0e;">
-    <strong>Your order has not been placed yet.</strong> A price or an item's availability changed since you added it. We've updated your cart, so please check the total and place the order again.
-  </div>
+  <p class="notice bad" role="alert"><b>{{ T('অর্ডারটা এখনো হয়নি।', 'Not ordered yet.') }}</b> {{ T('কার্টে রাখার পর কোনো প্রোডাক্টের দাম বা স্টক বদলেছে। আমরা কার্ট ঠিক করে দিয়েছি। মোট টাকা দেখে আবার অর্ডার করুন।', 'A price or stock changed after you filled your cart. We have corrected the cart. Please check the total and order again.') }}</p>
   {% endif %}
-  <form method="POST" action="{{ url_for('checkout') }}" onsubmit="return prepareCheckout()">
+  <div id="nothingYet" hidden><p>{{ T('কার্ট এখনো খালি।', 'Your cart is empty.') }}</p><a class="btn" href="{{ url_for('shop') }}">{{ T('প্রোডাক্ট দেখুন', 'See products') }}</a></div>
+  <form method="POST" action="{{ url_for('checkout') }}" class="checkout" id="checkoutForm">
     <input type="hidden" name="cart_data" id="cartDataInput">
-    <div class="checkout-grid">
-      <!-- Form -->
-      <div class="checkout-form">
-        <h3 class="form-section-title">📋 Delivery Information</h3>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Full Name *</label>
-            <input type="text" name="name" value="{{ request.form.get('name', '') }}" required placeholder="Your full name">
-          </div>
-          <div class="form-group">
-            <label>Phone Number *</label>
-            <input type="tel" name="phone" value="{{ request.form.get('phone', '') }}" required placeholder="01XXXXXXXXX">
-          </div>
-        </div>
-        <div class="form-group">
-          <label>Email Address *</label>
-          <input type="email" name="email" value="{{ request.form.get('email', '') }}" required placeholder="your@email.com">
-        </div>
-        <div class="form-group">
-          <label>Full Delivery Address *</label>
-          <textarea name="address" required placeholder="House no., road, area…">{{ request.form.get('address', '') }}</textarea>
-        </div>
-        <div class="form-group">
-          <label>City / District *</label>
-          <input type="text" name="city" value="{{ request.form.get('city', '') }}" required placeholder="e.g. Dhaka, Jessore, Chittagong">
-        </div>
-        <div class="form-group">
-          <label>Delivery Zone *</label>
-          <select name="zone" id="cityInput" required>
-            <option value="">— Select zone —</option>
-            <option value="dhaka"{% if request.form.get('zone') == 'dhaka' %} selected{% endif %}>Dhaka City</option>
-            <option value="sub-urban"{% if request.form.get('zone') == 'sub-urban' %} selected{% endif %}>Sub-urban (Narayanganj, Gazipur, Savar, Manikganj)</option>
-            <option value="outside"{% if request.form.get('zone') == 'outside' %} selected{% endif %}>Outside Dhaka</option>
-          </select>
-        </div>
-
-        <!-- Delivery charge info -->
-        <div style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:12px; padding:14px 16px; font-size:.88rem; color:var(--teal-dark); margin-bottom:8px;">
-          <strong>🚚 Delivery Charges</strong>
-          <ul style="margin:8px 0 0 0; padding-left:18px; line-height:1.9;">
-            <li>Dhaka City: <strong>৳70</strong></li>
-            <li>Sub-urban: <strong>৳100</strong></li>
-            <li>Outside Dhaka: <strong>৳130</strong></li>
-            <li>Free delivery on orders above <strong>৳2500</strong></li>
-          </ul>
-        </div>
-        <div class="form-group">
-          <label>Order Notes (optional)</label>
-          <textarea name="notes" placeholder="Any special instructions…">{{ request.form.get('notes', '') }}</textarea>
-        </div>
-        <button type="submit" class="btn-checkout" style="margin-top:8px;">
-          ✅ Place Order
-        </button>
+    <div class="form">
+      <p class="notice me" id="meNote" hidden><span>{{ T('গতবারের নাম-ঠিকানা বসিয়ে দিয়েছি। একবার দেখে নিন।', 'We filled in your details from last time. Please check them.') }}</span> <button type="button" class="link" id="forgetMe">{{ T('আপনি নন? মুছে দিন', 'Not you? Clear') }}</button></p>
+      <div class="two">
+        <label>{{ T('আপনার নাম', 'Your name') }}<input name="name" value="{{ f.get('name', '') }}" required autocomplete="name"></label>
+        <label>{{ T('মোবাইল নম্বর', 'Mobile number') }}<input type="tel" name="phone" value="{{ f.get('phone', '') }}" required autocomplete="tel" inputmode="tel" placeholder="01XXXXXXXXX" aria-describedby="phoneError"><span class="err" id="phoneError" role="alert" hidden>{{ T('০১ দিয়ে শুরু ১১ সংখ্যার নম্বর দিন।', 'Enter 11 digits starting with 01.') }}</span></label>
       </div>
-
-      <!-- Summary -->
-      <div class="order-summary">
-        <h3 class="form-section-title">🧾 Order Summary</h3>
-        <div id="checkoutSummary"></div>
-        <div style="margin-top:12px; border-top:1px solid #e2e8f0; padding-top:12px;">
-          <div style="display:flex; justify-content:space-between; font-size:.9rem; color:var(--muted); margin-bottom:6px;">
-            <span>Subtotal</span><span id="summarySubtotal">৳0</span>
-          </div>
-          <div style="display:flex; justify-content:space-between; font-size:.9rem; color:var(--muted); margin-bottom:10px;">
-            <span>Delivery</span><span id="summaryDelivery">—</span>
-          </div>
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:1.1rem; color:var(--navy);">
-            <span>Total</span><span id="summaryTotal">৳0</span>
-          </div>
-          <div id="summarySavingsRow" style="display:none; font-size:.85rem; color:#16a34a; font-weight:600; margin-top:10px; text-align:center; padding-top:8px; border-top:1px dashed #d1fae5;">
-            You saved <span id="summarySavingsAmt">৳0</span> on this order
-          </div>
-        </div>
-      </div>
+      <fieldset class="zones"><legend>{{ T('কোথায় পাঠাব?', 'Where should we send it?') }}</legend>
+        {% for value, label, sub in [('dhaka', T('ঢাকা সিটি', 'Dhaka city'), T('সাধারণত ২-৪ দিন', 'Usually 2-4 days')), ('sub-urban', T('ঢাকার আশেপাশে', 'Around Dhaka'), T('সাভার, গাজীপুর, নারায়ণগঞ্জ, কেরানীগঞ্জ, টঙ্গী। সাধারণত ৩-৬ দিন', 'Savar, Gazipur, Narayanganj, Keraniganj, Tongi. Usually 3-6 days')), ('outside', T('ঢাকার বাইরে', 'Outside Dhaka'), T('সাধারণত ৩-৬ দিন', 'Usually 3-6 days'))] %}
+        <label><input type="radio" name="zone" value="{{ value }}" required{% if f.get('zone') == value %} checked{% endif %}><span><b>{{ label }}</b>{% if sub %}<small>{{ sub }}</small>{% endif %}</span><em>৳{{ delivery_fees[value] }}</em></label>
+        {% endfor %}
+      </fieldset>
+      <label id="cityField">{{ T('জেলা', 'District') }}<input name="city" value="{{ f.get('city', '') }}" autocomplete="address-level2"></label>
+      <label>{{ T('পুরো ঠিকানা', 'Full address') }}<textarea name="address" rows="2" required autocomplete="street-address" placeholder="{{ T('বাসা, রোড, এলাকা, থানা', 'House, road, area, thana') }}">{{ f.get('address', '') }}</textarea></label>
+      <details class="more"{% if f.get('email') or f.get('notes') %} open{% endif %}><summary>{{ T('ইমেইল বা কোনো কথা যোগ করুন (না দিলেও চলবে)', 'Add an email or a note (optional)') }}</summary>
+        <label>{{ T('ইমেইল', 'Email') }}<input type="email" name="email" value="{{ f.get('email', '') }}" autocomplete="email"></label>
+        <label>{{ T('অর্ডার নিয়ে কিছু বলার থাকলে', 'Anything we should know?') }}<textarea name="notes" rows="2">{{ f.get('notes', '') }}</textarea></label>
+      </details>
     </div>
+    <aside class="summary">
+      <h2>{{ T('আপনার অর্ডার', 'What you are buying') }}</h2>
+      <div id="checkoutSummary"></div>
+      <dl><div><dt>{{ T('প্রোডাক্ট', 'Products') }}</dt><dd id="summarySubtotal">৳0</dd></div><div><dt>{{ T('ডেলিভারি', 'Delivery') }}</dt><dd id="summaryDelivery"></dd></div><div class="part" hidden><dt id="partZone"></dt><dd id="summaryZone"></dd></div><div class="part" id="weightRow" hidden><dt>{{ T('বাড়তি ওজন', 'Extra weight') }}</dt><dd id="summaryWeight"></dd></div><div class="part" hidden><dt>{{ T('ক্যাশ অন ডেলিভারি চার্জ', 'Cash on delivery charge') }} ({{ cod_percent }}%)</dt><dd id="summaryCod"></dd></div><div class="grand" id="totalRow"><dt>{{ T('মোট', 'Total') }}</dt><dd id="summaryTotal">৳0</dd></div></dl>
+      <p class="hint" id="summarySavings" hidden></p>
+      <button type="submit" class="btn wide" id="placeOrder">{{ T('অর্ডার কনফার্ম করুন', 'Place order') }}</button>
+      <p class="hint">{{ T('পার্সেল হাতে পেয়ে পুরো টাকা ক্যাশে দেবেন। পাঠানোর আগে আমরা যোগাযোগ করে কনফার্ম করব।', 'Pay the full amount in cash when the parcel arrives. We will contact you to confirm before sending it.') }}</p>
+      <p class="hint">{{ T('কোনো প্রশ্ন আছে?', 'Any questions?') }} <a href="https://m.me/bohubrihicosmeticsofficial1908" target="_blank" rel="noopener">{{ T('মেসেঞ্জারে লিখুন', 'Message us') }}</a></p>
+    </aside>
   </form>
 </div>
 {% endblock %}
-
 {% block scripts %}
 <script>
-const origPrices = {{ orig_prices | tojson }};
-{% if updated_cart is not none %}
-cart = {{ updated_cart | tojson }};  // global cart from store.js
-saveCart();
-{% endif %}
+(function () {
+  const orig = {{ orig_prices | tojson }}, fees = {{ delivery_fees | tojson }}, weights = {{ weights | tojson }};
+  {% if updated_cart is not none %}
+  cart = {{ updated_cart | tojson }};
+  saveCart();
+  {% endif %}
+  const form = document.getElementById('checkoutForm'), button = document.getElementById('placeOrder');
+  const buttonText = button.textContent, phone = form.elements.phone, phoneError = $('#phoneError');
 
-function deliveryCharge(city, subtotal) {
-  if (subtotal >= 2500) return 0;
-  if (city === 'dhaka') return 70;
-  if (city === 'sub-urban') return 100;
-  if (city === 'outside') return 130;
-  return 0;
-}
-
-function refreshSummary() {
-  const cart = JSON.parse(localStorage.getItem('bbCart') || '[]');
-  const city = document.getElementById('cityInput')?.value || '';
-  const wrap = document.getElementById('checkoutSummary');
-  if (!wrap) return;
-
-  if (cart.length === 0) {
-    wrap.innerHTML = '<p style="color:var(--muted);text-align:center;">Cart is empty</p>';
-    return;
-  }
-
-  let html = '';
-  let subtotal = 0;
-  let totalSavings = 0;
-
-  cart.forEach(item => {
-    const itemType = item.type || 'product';
-    const key = `${itemType}_${item.id}`;
-    const origPrice = origPrices[key];
-    const sub = item.price * item.qty;
-    subtotal += sub;
-
-    if (origPrice && origPrice > item.price) {
-      totalSavings += (origPrice - item.price) * item.qty;
-      html += `<div class="summary-item">
-        <span>${item.name} × ${item.qty}</span>
-        <span style="text-align:right;">
-          <s style="color:var(--muted);font-weight:400;font-size:.85em;">৳${(origPrice * item.qty).toFixed(0)}</s>
-          <span style="color:var(--maroon);font-weight:700;margin-left:4px;">৳${sub.toFixed(0)}</span>
-        </span>
-      </div>`;
-    } else {
-      html += `<div class="summary-item"><span>${item.name} × ${item.qty}</span><span>৳${sub.toFixed(0)}</span></div>`;
+  // Same rule as clean_phone() in app.py: Bangla digits, spaces and +88 are fine.
+  const phoneOk = () => /^(?:(?:00)?88)?01[3-9]\d{8}$/.test(
+    phone.value.replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/\D/g, ''));
+  function checkPhone(show) {
+    const bad = Boolean(phone.value.trim()) && !phoneOk();
+    if (!bad || show) {
+      phoneError.hidden = !bad;
+      phone.classList.toggle('wrong', bad);
+      phone.setAttribute('aria-invalid', String(bad));
     }
+    return !bad;
+  }
+  phone.addEventListener('blur', () => checkPhone(true));
+  phone.addEventListener('input', () => checkPhone(false));
+
+  function refresh() {
+    const subtotal = cartTotal(), zone = form.elements.zone.value;
+    const fee = cart.length ? fees[zone] : undefined;
+    // Same sums as order_charges() in app.py
+    const grams = cart.reduce((sum, i) => sum + (weights[`${typeOf(i)}_${i.id}|${i.name}`] || 0) * i.qty, 0);
+    const weight = Math.max(0, Math.ceil(grams / 1000) - 1) * {{ weight_fee }};
+    const cod = fee ? Math.ceil((subtotal + fee + weight) * {{ cod_percent }} / 100) : 0;
+    const delivery = fee ? fee + weight + cod : 0;
+    const saved = cart.reduce((sum, i) => {
+      const was = i.name.includes(' – ') ? 0 : orig[`${typeOf(i)}_${i.id}`] || 0;  // sizes have their own price
+      return sum + Math.max(0, was - i.price) * i.qty;
+    }, 0);
+    $('#checkoutSummary').innerHTML = cart.length
+      ? cart.map(i => `<p><span>${esc(lineName(i))} × ${esc(i.qty)}</span><b>${taka(i.price * i.qty)}</b></p>`).join('')
+      : `<p>${T('কার্ট এখনো খালি।', 'Your cart is empty.')} <a href="/shop">${T('প্রোডাক্ট দেখুন', 'See products')}</a></p>`;
+    $('#summarySubtotal').textContent = taka(subtotal);
+    $('#summaryDelivery').textContent = !cart.length ? '' : fee ? taka(delivery) : T('এলাকা বেছে নিন', 'Choose your area');
+    $('#summaryTotal').textContent = taka(subtotal + delivery);
+    $('#totalRow').hidden = !fee;  // a total without delivery would go up later
+    $$('.summary .part').forEach(el => { el.hidden = !fee; });
+    $('#partZone').textContent = fee ? $('b', $('[name=zone]:checked', form).closest('label')).textContent : '';
+    $('#summaryZone').textContent = taka(fee || 0);
+    $('#weightRow').hidden = !fee || !weight;
+    $('#summaryWeight').textContent = taka(weight);
+    $('#summaryCod').textContent = taka(cod);
+    $('#summarySavings').hidden = !saved;
+    $('#summarySavings').textContent = saved ? T(`${taka(saved)} কম লাগছে।`, `You save ${taka(saved)}.`) : '';
+    // Inside Dhaka the district is already known.
+    const needCity = Boolean(zone) && zone !== 'dhaka';
+    $('#cityField').hidden = !needCity;
+    form.elements.city.required = needCity;
+    if (zone === 'dhaka') form.elements.city.value = '';
+    button.disabled = !cart.length;
+    button.textContent = fee ? `${buttonText} · ${taka(subtotal + delivery)}` : buttonText;
+    form.hidden = !cart.length;
+    $('#nothingYet').hidden = Boolean(cart.length);
+    $('#cartDataInput').value = JSON.stringify(cart);
+  }
+  form.addEventListener('change', refresh);
+
+  // Fill in what this customer typed last time. It is kept on their own phone (saved in order_success.html).
+  const ME = ['name', 'phone', 'zone', 'city', 'address', 'email'];
+  let me = null;
+  try { me = JSON.parse(localStorage.getItem('bbMe')); } catch {}
+  const filled = Boolean(me) && !form.elements.name.value && !form.elements.address.value;
+  if (filled) {
+    ME.forEach(n => { if (me[n]) form.elements[n].value = me[n]; });
+    $('#meNote').hidden = false;
+    if (form.elements.email.value) $('.more', form).open = true;
+  }
+  $('#forgetMe').addEventListener('click', () => {
+    ['bbMe', 'bbLastItems', 'bbSeen'].forEach(k => localStorage.removeItem(k));
+    ME.forEach(n => { if (n !== 'zone') form.elements[n].value = ''; });
+    $$('[name=zone]', form).forEach(r => { r.checked = false; });
+    $('#meNote').hidden = true;
+    refresh();
+    form.elements.name.focus();
   });
-  wrap.innerHTML = html;
 
-  const delivery = deliveryCharge(city, subtotal);
-  const total = subtotal + delivery;
-
-  document.getElementById('summarySubtotal').textContent = '৳' + subtotal.toFixed(0);
-  document.getElementById('summaryDelivery').textContent =
-    delivery === 0 ? 'Free' : '৳' + delivery;
-  document.getElementById('summaryTotal').textContent = '৳' + total.toFixed(0);
-
-  const savingsRow = document.getElementById('summarySavingsRow');
-  if (savingsRow) {
-    if (totalSavings > 0) {
-      savingsRow.style.display = 'block';
-      document.getElementById('summarySavingsAmt').textContent = '৳' + totalSavings.toFixed(0);
-    } else {
-      savingsRow.style.display = 'none';
-    }
+  // Which part of the form people reach, and where they stop. Only the field's name is sent, never what was typed.
+  {% if request.method == 'GET' %}if (cart.length) trackItems('begin_checkout', cart, 'InitiateCheckout');{% endif %}
+  const reached = new Set();
+  if (filled) {
+    track('checkout_prefilled', {});
+    if (cart.length && form.elements.zone.value) trackItems('add_shipping_info', cart, null, { shipping_tier: form.elements.zone.value });
   }
-
-  document.getElementById('cartDataInput').value = JSON.stringify(cart);
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  refreshSummary();
-  document.getElementById('cityInput')?.addEventListener('change', refreshSummary);
-});
+  form.addEventListener('change', e => {
+    const step = e.target.name;
+    if (!step || !e.target.value.trim() || reached.has(step)) return;
+    reached.add(step);
+    if (step === 'zone') trackItems('add_shipping_info', cart, null, { shipping_tier: e.target.value });
+    track('checkout_step', { step });
+  });
+  document.addEventListener('cart:change', refresh);
+  form.addEventListener('submit', e => {
+    if (!checkPhone(true)) {
+      e.preventDefault();
+      track('checkout_error', { field: 'phone' });
+      phone.focus();
+      return;
+    }
+    $('#cartDataInput').value = JSON.stringify(cart);
+    sessionStorage.setItem('bbMe', JSON.stringify(Object.fromEntries(ME.map(n => [n, form.elements[n].value.trim()]))));
+    setTimeout(() => { button.disabled = true; button.textContent = T('অর্ডার হচ্ছে…', 'Placing your order…'); });
+  });
+  addEventListener('pageshow', () => { button.textContent = buttonText; refresh(); });
+  refresh();
+})();
 </script>
 {% endblock %}
