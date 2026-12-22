@@ -2,7 +2,7 @@ Bohubrihi Organics — Claude Code Task List
 > Hand this file to Claude Code. Work through tasks top to bottom. Each task is self-contained.
 > Project location: `C:\Projects\bohubrihi`
 > Live site: `https://bohubrihiorganics.com`
-> Admin panel: `/admin` (password: admin123 — change this first)
+> Admin panel: `/admin` (password: `ADMIN_PASSWORD` in the Render environment)
 ---
 HOW TO USE THIS FILE
 Tell Claude Code:
@@ -28,19 +28,9 @@ def about():
 ```
 Create `templates/store/about.html` with brand story, values (100% Organic, No Chemicals, Made in Bangladesh), and team info.
 Add About link to the navigation menu in `templates/base.html`.
-Task 0.3 — Change admin password
-Problem: Default password `admin123` is insecure.
-Fix: In `app.py` line 15, replace the hash:
-```python
-import hashlib
-# Generate new hash: hashlib.sha256(b'YOUR_NEW_PASSWORD').hexdigest()
-ADMIN_PASSWORD_HASH = 'REPLACE_WITH_NEW_HASH'
-```
-Run this in Python to get the hash for your new password:
-```python
-import hashlib
-print(hashlib.sha256(b'your_new_password').hexdigest())
-```
+Task 0.3 — Change admin password (done)
+Set `ADMIN_PASSWORD` (12+ characters) and `SECRET_KEY` (32+ random characters) in Render → Environment.
+The password can also be changed in Admin → Settings. Changing `ADMIN_PASSWORD` in Render later overrides it.
 ---
 🟡 PHASE 1 — Trust & Conversion
 Task 1.1 — Show delivery charges at checkout

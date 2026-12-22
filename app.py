@@ -1,10 +1,11 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, make_response, g
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, make_response, g, abort
 from flask_sqlalchemy import SQLAlchemy
 from flask_caching import Cache
 from sqlalchemy.orm import selectinload
+from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 from datetime import datetime
-import os, re, json, hashlib, sys, smtplib
+import os, re, json, hashlib, hmac, secrets, sys, smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -19,7 +20,6 @@ except ImportError:
     SlackApiError = Exception
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'bohubrihi-secret-2024'
 _db_url = os.environ.get('DATABASE_URL', 'sqlite:///bohubrihi.db')
 if _db_url.startswith('postgres://'):
     _db_url = _db_url.replace('postgres://', 'postgresql://', 1)
@@ -29,13 +29,31 @@ if _db_url.startswith('postgresql://'):
     # The Supabase session pooler recycles idle connections; pre_ping
     # detects a dropped connection and reconnects instead of raising.
     app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'pool_pre_ping': True}
+
+IS_PRODUCTION = bool(os.environ.get('RENDER')) or _db_url.startswith('postgresql://')
+
+
+def load_secret_key():
+    """Key that signs login cookies. Never commit it: anyone who has it can forge an admin login."""
+    key = os.environ.get('SECRET_KEY', '').strip()
+    if len(key) >= 32:
+        return key
+    if IS_PRODUCTION:
+        raise RuntimeError('Set SECRET_KEY to a random value of at least 32 characters in the Render environment.')
+    return secrets.token_hex(32)  # local only: logins reset on every restart
+
+
+app.config['SECRET_KEY'] = load_secret_key()
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = IS_PRODUCTION
 print(f"Database: {'PostgreSQL' if _db_url.startswith('postgresql://') else 'SQLite'}", file=sys.stderr)
 app.config['UPLOAD_FOLDER'] = os.path.join('static', 'uploads')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
-ADMIN_PASSWORD_HASH = hashlib.sha256(b'admin123').hexdigest()
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', '').strip()
+MIN_ADMIN_PASSWORD_LENGTH = 12
 
 db = SQLAlchemy(app)
 cache = Cache(app, config={'CACHE_TYPE': 'SimpleCache', 'CACHE_DEFAULT_TIMEOUT': 60})
@@ -533,6 +551,28 @@ def check_password(pw, h):
     return hash_password(pw) == h
 
 
+def saved_admin_password_hash():
+    """Hash of the password set on the admin Settings page, if it is still in force.
+
+    Changing ADMIN_PASSWORD in the environment afterwards overrides the saved
+    password, so a forgotten password can always be reset from Render.
+    """
+    saved = get_setting('admin_password_hash')
+    env_at_change = get_setting('admin_password_env_hash')
+    if saved and env_at_change and check_password_hash(env_at_change, ADMIN_PASSWORD):
+        return saved
+    return None
+
+
+def check_admin_password(pw):
+    if len(ADMIN_PASSWORD) < MIN_ADMIN_PASSWORD_LENGTH:
+        return False
+    saved = saved_admin_password_hash()
+    if saved:
+        return check_password_hash(saved, pw)
+    return hmac.compare_digest(pw.encode(), ADMIN_PASSWORD.encode())
+
+
 def admin_required(f):
     from functools import wraps
     @wraps(f)
@@ -728,15 +768,76 @@ def cart():
     return render_template('store/cart.html')
 
 
+def price_cart(cart):
+    """Rebuild a browser cart from the database.
+
+    Names, prices and stock come from our own records; the browser is only
+    trusted for which item and how many. Returns (items, changed), where
+    changed means the customer was shown something different. Raises
+    ValueError if the cart is malformed.
+    """
+    if not isinstance(cart, list):
+        raise ValueError('cart is not a list')
+    items, changed = [], False
+    for line in cart:
+        if not isinstance(line, dict):
+            raise ValueError('cart line is not an object')
+        item_id, qty = line.get('id'), line.get('qty')
+        if type(item_id) is not int or type(qty) is not int or not 1 <= qty <= 1000:
+            raise ValueError('bad id or quantity')
+
+        if line.get('type') == 'bundle':
+            record, kind, category = db.session.get(Bundle, item_id), 'bundle', 'Bundle'
+        else:
+            record, kind, category = db.session.get(Product, item_id), 'product', None
+        if not record or not record.in_stock:
+            changed = True
+            continue
+
+        name, price = record.name, record.price
+        if kind == 'product':
+            category = record.category.name
+            # The storefront puts the chosen size in the name: "Product – 100ml".
+            # Quick-add cards send the plain name at the base price.
+            wanted = ' '.join(str(line.get('name', '')).split())
+            if record.variants and wanted != ' '.join(record.name.split()):
+                variant = next((v for v in record.variants
+                                if ' '.join(f'{record.name} – {v.label}'.split()) == wanted), None)
+                if not variant or not variant.in_stock:
+                    changed = True
+                    continue
+                name, price = f'{record.name} – {variant.label.strip()}', variant.price
+
+        if line.get('price') != price:
+            changed = True
+        items.append({'id': item_id, 'name': name, 'price': price, 'image': image_url(record.image),
+                      'cat': category, 'type': kind, 'qty': qty})
+    return items, changed
+
+
+def render_checkout(updated_cart=None):
+    orig_prices = {}
+    for p in Product.query.with_entities(Product.id, Product.price, Product.original_price).all():
+        if p.original_price and p.original_price > p.price:
+            orig_prices[f'product_{p.id}'] = p.original_price
+    for b in Bundle.query.with_entities(Bundle.id, Bundle.price, Bundle.original_price).all():
+        if b.original_price and b.original_price > b.price:
+            orig_prices[f'bundle_{b.id}'] = b.original_price
+    return render_template('store/checkout.html', orig_prices=orig_prices, updated_cart=updated_cart)
+
+
 @app.route('/checkout', methods=['GET', 'POST'])
 def checkout():
     if request.method == 'POST':
         cart_data = request.form.get('cart_data', '[]')
         try:
-            items = json.loads(cart_data)
-        except Exception:
+            items, changed = price_cart(json.loads(cart_data))
+        except ValueError:
             flash('Invalid cart data.', 'error')
             return redirect(url_for('cart'))
+        if changed:
+            # Never charge an amount the customer has not seen.
+            return render_checkout(updated_cart=items)
         if not items:
             flash('Your cart is empty.', 'error')
             return redirect(url_for('cart'))
@@ -767,15 +868,9 @@ def checkout():
         db.session.commit()
         notify_slack_order(order, items)
         send_order_confirmation_email(order, items)
+        session['my_orders'] = (session.get('my_orders', []) + [order.id])[-10:]
         return redirect(url_for('order_success', oid=order.id))
-    orig_prices = {}
-    for p in Product.query.with_entities(Product.id, Product.price, Product.original_price).all():
-        if p.original_price and p.original_price > p.price:
-            orig_prices[f'product_{p.id}'] = p.original_price
-    for b in Bundle.query.with_entities(Bundle.id, Bundle.price, Bundle.original_price).all():
-        if b.original_price and b.original_price > b.price:
-            orig_prices[f'bundle_{b.id}'] = b.original_price
-    return render_template('store/checkout.html', orig_prices=orig_prices)
+    return render_checkout()
 
 
 @app.route('/about')
@@ -853,7 +948,12 @@ def sitemap():
 
 @app.route('/order-success/<int:oid>')
 def order_success(oid):
-    order = Order.query.get_or_404(oid)
+    # Order numbers are easy to guess, so only show an order to the browser that
+    # placed it or the account it belongs to.
+    order = db.session.get(Order, oid)
+    user_id = session.get('user_id')
+    if not order or not (oid in session.get('my_orders', []) or (user_id and order.user_id == user_id)):
+        abort(404)
     return render_template('store/order_success.html', order=order)
 
 
@@ -928,10 +1028,13 @@ def admin_login():
     error = None
     if request.method == 'POST':
         pw = request.form.get('password', '')
-        if hashlib.sha256(pw.encode()).hexdigest() == ADMIN_PASSWORD_HASH:
+        if check_admin_password(pw):
             session['admin_logged_in'] = True
             return redirect(url_for('admin_dashboard'))
-        error = 'Wrong password. Try again.'
+        if len(ADMIN_PASSWORD) < MIN_ADMIN_PASSWORD_LENGTH:
+            error = f'Admin login is off until ADMIN_PASSWORD ({MIN_ADMIN_PASSWORD_LENGTH}+ characters) is set on the server.'
+        else:
+            error = 'Wrong password. Try again.'
     return render_template('admin/login.html', error=error)
 
 
@@ -1333,13 +1436,17 @@ def admin_settings():
         if action == 'change_password':
             new_pw = request.form.get('new_password', '').strip()
             confirm_pw = request.form.get('confirm_password', '').strip()
-            if len(new_pw) < 6:
-                flash('Password must be at least 6 characters.', 'error')
+            if not check_admin_password(request.form.get('current_password', '')):
+                flash('Current password is wrong. Nothing was changed.', 'error')
+            elif len(new_pw) < MIN_ADMIN_PASSWORD_LENGTH:
+                flash(f'Password must be at least {MIN_ADMIN_PASSWORD_LENGTH} characters.', 'error')
             elif new_pw != confirm_pw:
                 flash('Passwords do not match.', 'error')
             else:
-                # In a real app this would persist; here we just acknowledge
-                flash('Password updated successfully! Update ADMIN_PASSWORD_HASH in app.py to make it permanent.', 'success')
+                set_setting('admin_password_hash', generate_password_hash(new_pw))
+                set_setting('admin_password_env_hash', generate_password_hash(ADMIN_PASSWORD))
+                db.session.commit()
+                flash('Password updated. Use the new password next time you log in.', 'success')
         elif action == 'upload_logo':
             f = request.files.get('logo')
             if f and f.filename:
@@ -1359,6 +1466,7 @@ def admin_settings():
     db_label = 'PostgreSQL (Supabase)' if os.environ.get('DATABASE_URL') else 'SQLite (bohubrihi.db)'
     logo_url = image_url(get_setting('logo_url'))
     return render_template('admin/settings.html',
+                           min_password_length=MIN_ADMIN_PASSWORD_LENGTH,
                            total_products=total_products,
                            total_orders=total_orders,
                            total_categories=total_categories,

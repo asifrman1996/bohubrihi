@@ -9,6 +9,11 @@
 </div>
 
 <div class="container" style="padding-top:36px; padding-bottom:60px;">
+  {% if updated_cart is not none %}
+  <div role="alert" style="background:#fef9c3; border:1px solid #fde047; border-radius:12px; padding:14px 16px; margin-bottom:20px; color:#854d0e;">
+    <strong>Your order has not been placed yet.</strong> A price or an item's availability changed since you added it. We've updated your cart, so please check the total and place the order again.
+  </div>
+  {% endif %}
   <form method="POST" action="{{ url_for('checkout') }}" onsubmit="return prepareCheckout()">
     <input type="hidden" name="cart_data" id="cartDataInput">
     <div class="checkout-grid">
@@ -18,32 +23,32 @@
         <div class="form-row">
           <div class="form-group">
             <label>Full Name *</label>
-            <input type="text" name="name" required placeholder="Your full name">
+            <input type="text" name="name" value="{{ request.form.get('name', '') }}" required placeholder="Your full name">
           </div>
           <div class="form-group">
             <label>Phone Number *</label>
-            <input type="tel" name="phone" required placeholder="01XXXXXXXXX">
+            <input type="tel" name="phone" value="{{ request.form.get('phone', '') }}" required placeholder="01XXXXXXXXX">
           </div>
         </div>
         <div class="form-group">
           <label>Email Address *</label>
-          <input type="email" name="email" required placeholder="your@email.com">
+          <input type="email" name="email" value="{{ request.form.get('email', '') }}" required placeholder="your@email.com">
         </div>
         <div class="form-group">
           <label>Full Delivery Address *</label>
-          <textarea name="address" required placeholder="House no., road, area…"></textarea>
+          <textarea name="address" required placeholder="House no., road, area…">{{ request.form.get('address', '') }}</textarea>
         </div>
         <div class="form-group">
           <label>City / District *</label>
-          <input type="text" name="city" required placeholder="e.g. Dhaka, Jessore, Chittagong">
+          <input type="text" name="city" value="{{ request.form.get('city', '') }}" required placeholder="e.g. Dhaka, Jessore, Chittagong">
         </div>
         <div class="form-group">
           <label>Delivery Zone *</label>
           <select name="zone" id="cityInput" required>
             <option value="">— Select zone —</option>
-            <option value="dhaka">Dhaka City</option>
-            <option value="sub-urban">Sub-urban (Narayanganj, Gazipur, Savar, Manikganj)</option>
-            <option value="outside">Outside Dhaka</option>
+            <option value="dhaka"{% if request.form.get('zone') == 'dhaka' %} selected{% endif %}>Dhaka City</option>
+            <option value="sub-urban"{% if request.form.get('zone') == 'sub-urban' %} selected{% endif %}>Sub-urban (Narayanganj, Gazipur, Savar, Manikganj)</option>
+            <option value="outside"{% if request.form.get('zone') == 'outside' %} selected{% endif %}>Outside Dhaka</option>
           </select>
         </div>
 
@@ -59,7 +64,7 @@
         </div>
         <div class="form-group">
           <label>Order Notes (optional)</label>
-          <textarea name="notes" placeholder="Any special instructions…"></textarea>
+          <textarea name="notes" placeholder="Any special instructions…">{{ request.form.get('notes', '') }}</textarea>
         </div>
         <button type="submit" class="btn-checkout" style="margin-top:8px;">
           ✅ Place Order
@@ -93,6 +98,10 @@
 {% block scripts %}
 <script>
 const origPrices = {{ orig_prices | tojson }};
+{% if updated_cart is not none %}
+cart = {{ updated_cart | tojson }};  // global cart from store.js
+saveCart();
+{% endif %}
 
 function deliveryCharge(city, subtotal) {
   if (subtotal >= 2500) return 0;
