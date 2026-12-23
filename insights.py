@@ -118,3 +118,5 @@ def setup(app, db, Order, admin_required):
                                skipped=top('checkout_error', 8), missing=top('search_none'), searches=top('search'), speed=speed, errors=top('error', 8),
                                pages=top('page_view', 12), orders=len(orders), sales=sum(o.total for o in orders),
                                messenger=reached.get('contact', 0), any=bool(reached))
+
+    return VisitEvent

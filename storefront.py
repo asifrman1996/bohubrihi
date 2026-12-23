@@ -173,8 +173,14 @@ NOTES = {
 CATEGORY_BN = {HAIR: 'চুলের যত্ন', FACE: 'মুখের যত্ন', BODY: 'শরীরের যত্ন', SOAP: 'সাবান', 'accessories': 'অ্যাকসেসরিজ'}
 
 
+# app.py fills these with what the admin changed.
+own = lambda: {}      # {key: {'bn': Bangla name, 'concerns': [slugs]}}
+renamed = lambda: {}  # {key of the new name: key of the name in the list above}
+
+
 def key(name):
-    return re.sub(r'[^a-z0-9]+', '', (name or '').lower())
+    k = re.sub(r'[^a-z0-9]+', '', (name or '').lower())
+    return renamed().get(k, k)
 
 
 BY_KEY = {key(c['name']): c for c in CATALOG}
@@ -187,8 +193,9 @@ for _concern in CONCERNS:
 
 
 def bn_name(name):
-    entry = BY_KEY.get(key(name)) or SETS_BY_KEY.get(key(name))
-    return entry['bn'] if entry else ''
+    k = key(name)
+    entry = BY_KEY.get(k) or SETS_BY_KEY.get(k)
+    return own().get(k, {}).get('bn') or (entry['bn'] if entry else '')
 
 
 def show_name(name, lang):
@@ -202,6 +209,9 @@ def is_premium(name):
 
 
 def concerns_for(name):
+    chosen = own().get(key(name), {}).get('concerns')
+    if chosen is not None:
+        return [c for c in CONCERNS if c['slug'] in chosen]
     return CONCERNS_BY_PRODUCT.get(key(name), [])
 
 
@@ -287,11 +297,11 @@ def _customer_posts():
 CUSTOMER_POSTS = _customer_posts()
 
 
-def posts_about(name, limit=4):
+def posts_about(name, reviews, limit=4):
     """Customer reviews for a product page: about this product, then this kind of product, then the brand.
     A review of another product is never shown. "about" in list.json holds product names or a category."""
     category = BY_KEY.get(key(name), {}).get('category')
-    reviews = CUSTOMER_POSTS['reviews']
+    name = BY_KEY.get(key(name), {}).get('name', name)  # the reviews use the name from the list above
     return ([p for p in reviews if name in p.get('about', [])]
             + [p for p in reviews if category in p.get('about', [])]
             + [p for p in reviews if not p.get('about')])[:limit]

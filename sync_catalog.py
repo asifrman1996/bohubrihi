@@ -41,7 +41,7 @@ def change(obj, label, **values):
 
 def backup_data():
     def rows(model):
-        return [{c.name: getattr(r, c.name) for c in model.__table__.columns} for r in model.query.all()]
+        return [{c.name: getattr(r, r.__mapper__.get_property_by_column(c).key) for c in model.__table__.columns} for r in model.query.all()]
     return {m.__tablename__: rows(m) for m in (Product, ProductVariant, ProductImage, ProductFAQ,
                                                Bundle, BundleItem, Page, SiteSetting)}
 

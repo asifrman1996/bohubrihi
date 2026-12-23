@@ -1,91 +1,16 @@
-{% extends 'admin/base.html' %}
-{% block title %}Products – Admin{% endblock %}
-{% block page_title %}Products{% endblock %}
-
-{% block content %}
-<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
-  <div class="filter-bar" style="margin-bottom:0;">
-    <a href="{{ url_for('admin_products') }}" class="filter-chip {% if not cat_id %}active{% endif %}">All</a>
-    {% for cat in categories %}
-    <a href="{{ url_for('admin_products') }}?cat={{ cat.id }}" class="filter-chip {% if cat_id == cat.id %}active{% endif %}">
-      {{ cat.icon }} {{ cat.name }}
-    </a>
-    {% endfor %}
-  </div>
-  <a href="{{ url_for('admin_add_product') }}" class="btn-sm btn-teal" style="white-space:nowrap;">➕ Add Product</a>
-</div>
-
-<div class="admin-table-wrap">
-  <div class="admin-table-header">
-    <h3>{{ products|length }} Product{% if products|length != 1 %}s{% endif %}</h3>
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th style="width:60px;">Image</th>
-        <th>Name</th>
-        <th>Category</th>
-        <th>Price</th>
-        <th>Stock</th>
-        <th>Featured</th>
-        <th style="width:160px;">Actions</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for p in products %}
-      <tr>
-        <td>
-          <div class="td-img">
-            {% if p.image %}
-              <img src="{{ image_url(p.image) }}" alt="{{ p.name }}">
-            {% else %}
-              {{ p.category.icon }}
-            {% endif %}
-          </div>
-        </td>
-        <td>
-          <div style="font-weight:700; color:var(--navy);">{{ p.name }}</div>
-          {% if p.weight %}<div style="font-size:.78rem; color:var(--muted);">{{ p.weight }}</div>{% endif %}
-        </td>
-        <td><span style="font-size:.85rem;">{{ p.category.icon }} {{ p.category.name }}</span></td>
-        <td>
-          <span style="font-weight:700; color:var(--teal-dark);">৳{{ p.price|int }}</span>
-          {% if p.original_price %}
-            <div style="font-size:.75rem; color:var(--muted); text-decoration:line-through;">৳{{ p.original_price|int }}</div>
-          {% endif %}
-        </td>
-        <td>
-          {% if p.in_stock %}
-            <span class="badge badge-green">In Stock</span>
-          {% else %}
-            <span class="badge badge-red">Out of Stock</span>
-          {% endif %}
-        </td>
-        <td>
-          {% if p.featured %}
-            <span class="badge badge-purple">★ Yes</span>
-          {% else %}
-            <span style="color:var(--muted); font-size:.85rem;">—</span>
-          {% endif %}
-        </td>
-        <td>
-          <div style="display:flex; gap:6px;">
-            <a href="{{ url_for('admin_edit_product', pid=p.id) }}" class="btn-sm btn-navy">✏️ Edit</a>
-            <form method="POST" action="{{ url_for('admin_delete_product', pid=p.id) }}"
-                  onsubmit="return confirm('Delete {{ p.name }}? This cannot be undone.')">
-              <button type="submit" class="btn-sm btn-red">🗑</button>
-            </form>
-          </div>
-        </td>
-      </tr>
-      {% else %}
-      <tr>
-        <td colspan="7" style="text-align:center; color:var(--muted); padding:48px;">
-          No products yet. <a href="{{ url_for('admin_add_product') }}" style="color:var(--teal);">Add your first product →</a>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
+{% extends 'admin/base.html' %}{% from 'admin/_parts.html' import icon, toggle, thumb, product_tabs with context %}
+{% block title %}Products{% endblock %}{% block heading %}Products{% endblock %}
+{% block action %}<a class="btn" href="{{ url_for('admin_add_product') }}">{{ icon('plus') }}Add</a>{% endblock %}
+{% block content %}{{ product_tabs('products') }}
+<div class="find">{{ icon('find') }}<input type="search" data-find placeholder="Find a product" aria-label="Find a product" autocomplete="off"></div>
+<div class="tabs" role="group" aria-label="Show"><button type="button" data-group="" aria-pressed="true">All</button>{% for c in categories if c.products %}<button type="button" data-group="c{{ c.id }}" aria-pressed="false">{{ c.name }}</button>{% endfor %}<button type="button" data-group="nophoto" aria-pressed="false">No photo</button><button type="button" data-group="hidden" aria-pressed="false">Hidden</button></div>
+<p class="soft small" style="margin-bottom:8px">The switch shows a product on the website or hides it.</p>
+<div class="list">{% for p in products %}
+  <div class="row{% if not p.in_stock %} gone{% endif %}" data-row data-words="{{ (p.name ~ ' ' ~ storefront.bn_name(p.name))|lower }}" data-in="c{{ p.category_id }}{% if not p.image %} nophoto{% endif %}{% if not p.in_stock %} hidden{% endif %}">
+    <a href="{{ url_for('admin_edit_product', pid=p.id) }}" tabindex="-1" aria-hidden="true">{{ thumb(sized_image_url(p.image, 100)) }}</a>
+    <div class="grow"><a href="{{ url_for('admin_edit_product', pid=p.id) }}"><b>{{ p.name }}</b></a><div class="soft small num">{% if p.variants %}{% for v in p.variants %}{{ v.label }} {{ v.full_price|taka }}{{ ' · ' if not loop.last }}{% endfor %}{% else %}{{ p.weight ~ ' ' if p.weight }}{{ p.full_price|taka }}{% endif %}{% if p.sale_percent %} · <span class="bad">{{ p.sale_percent }}% off now</span>{% endif %}</div></div>
+    {% if not p.variants %}<div class="unit wide-only" style="width:120px"><input data-quick="{{ url_for('admin_quick_product', pid=p.id) }}" name="price" value="{{ p.full_price|round|int }}" inputmode="numeric" aria-label="Price of {{ p.name }}" style="min-height:42px"></div>{% endif %}
+    {{ toggle('in_stock', p.in_stock, url=url_for('admin_quick_product', pid=p.id), label=p.name ~ ' on the website') }}
+  </div>{% endfor %}
+</div><div class="empty" data-none hidden><b>No product found</b>Try another word or category.</div>
 {% endblock %}

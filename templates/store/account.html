@@ -8,7 +8,7 @@
   {{ flashes() }}
   <h2>{{ T('আপনার অর্ডার', 'Your orders') }}</h2>
   {% for o in orders %}
-  <div class="order"><div><b>{{ T('অর্ডার', 'Order') }} #{{ o.id }}</b><small>{{ o.created_at.strftime('%d %b %Y') }} · {{ o['items']|length }} {{ T('টি প্রোডাক্ট', 'item' if o['items']|length == 1 else 'items') }}</small></div><span class="status {{ o.status }}">{{ {'pending': T('পেয়েছি', 'Received'), 'confirmed': T('কনফার্ম হয়েছে', 'Confirmed'), 'processing': T('তৈরি হচ্ছে', 'Being packed'), 'shipped': T('পাঠানো হয়েছে', 'Sent'), 'delivered': T('পৌঁছে গেছে', 'Delivered'), 'cancelled': T('বাতিল', 'Cancelled')}.get(o.status, o.status|title) }}</span><b>{{ taka(o.total) }}</b><button type="button" class="link" data-again='{{ o['items']|tojson }}'>{{ T('আবার অর্ডার করুন', 'Order again') }}</button></div>
+  <div class="order"><div><b>{{ T('অর্ডার', 'Order') }} #{{ o.id }}</b><small>{{ o.created_at.strftime('%d %b %Y') }} · {{ o['items']|length }} {{ T('টি প্রোডাক্ট', 'item' if o['items']|length == 1 else 'items') }}</small></div><span class="status {{ o.status }}">{{ {'pending': T('পেয়েছি', 'Received'), 'confirmed': T('কনফার্ম হয়েছে', 'Confirmed'), 'delivered': T('পৌঁছে গেছে', 'Delivered'), 'cancelled': T('বাতিল', 'Cancelled')}.get(o.status, o.status|title) }}</span><b>{{ taka(o.total) }}</b><button type="button" class="link" data-again='{{ o['items']|tojson }}'>{{ T('আবার অর্ডার করুন', 'Order again') }}</button></div>
   {% else %}<div class="empty"><p>{{ T('এই একাউন্ট দিয়ে এখনো অর্ডার করেননি।', "You haven't ordered with this account yet.") }}</p><a class="btn soft" href="{{ url_for('shop') }}">{{ T('প্রোডাক্ট দেখুন', 'Browse products') }}</a></div>{% endfor %}
 </div>
 {% endblock %}

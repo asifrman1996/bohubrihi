@@ -1,0 +1,6 @@
+{% extends 'admin/base.html' %}{% from 'admin/_parts.html' import save, review_tabs, data with context %}
+{% block title %}Customer photos{% endblock %}{% block heading %}Reviews{% endblock %}
+{% block content %}{{ review_tabs('photos') }}<form data-save>
+<section class="card"><h2>Review screenshots</h2><p class="soft small">The first four show on the home page. All of them show on the reviews page.</p><div class="shots" data-shots="reviews"></div></section>
+<section class="card"><h2>Parcel photos</h2><p class="soft small">These show on the reviews page. Cover phone numbers and addresses first.</p><div class="shots" data-shots="parcels"></div></section>{{ save('Save photos') }}</form>{% endblock %}
+{% block data %}{{ data('reviews', posts.reviews) }}{{ data('parcels', posts.parcels) }}{{ data('about', about) }}{% endblock %}

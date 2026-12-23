@@ -31,9 +31,9 @@
   </div>
   {# The photo changes with the tab. #}
   <div class="hero-pics">
-    <picture><source media="(max-width: 959px)" srcset="{{ url_for('static', filename='img/range_b-phone.webp') }}"><img data-with="panel-hair" src="{{ url_for('static', filename='img/range_b.webp') }}" alt="{{ T('পাথরের ট্রেতে বহুব্রীহি হেয়ার অয়েল, শিমারিং ক্রিম আর কোজিক সাবান', 'Bohubrihi hair oil, shimmering cream and kojic soap on a stone tray') }}" width="1100" height="1467" fetchpriority="high"></picture>
-    <picture><source media="(max-width: 959px)" srcset="{{ url_for('static', filename='img/range_a-phone.webp') }}"><img data-with="panel-face" src="{{ url_for('static', filename='img/range_a.webp') }}" alt="{{ T('পাথরের ট্রেতে বহুব্রীহি সানস্ক্রিন, অয়েল কন্ট্রোল ফেসওয়াশ আর জাফরান জেল', 'Bohubrihi sunscreen, oil control face wash and saffron gel on a stone tray') }}" width="1100" height="1467" loading="lazy" hidden></picture>
-    <picture><source media="(max-width: 959px)" srcset="{{ url_for('static', filename='img/soaps-phone.webp') }}"><img data-with="panel-body" src="{{ url_for('static', filename='img/soaps.webp') }}" alt="{{ T('পাথরের ট্রেতে কোজিক আর কোলাজেন সাবান', 'Kojic and collagen soap bars on a stone tray') }}" width="1100" height="1467" loading="lazy" hidden></picture>
+    {% if get_setting('hero_photo_hair') %}<picture><img data-with="panel-hair" src="{{ image_url(get_setting('hero_photo_hair')) }}" alt="" width="1100" height="1467" fetchpriority="high"></picture>{% else %}<picture><source media="(max-width: 959px)" srcset="{{ url_for('static', filename='img/range_b-phone.webp') }}"><img data-with="panel-hair" src="{{ url_for('static', filename='img/range_b.webp') }}" alt="{{ T('পাথরের ট্রেতে বহুব্রীহি হেয়ার অয়েল, শিমারিং ক্রিম আর কোজিক সাবান', 'Bohubrihi hair oil, shimmering cream and kojic soap on a stone tray') }}" width="1100" height="1467" fetchpriority="high"></picture>{% endif %}
+    {% if get_setting('hero_photo_face') %}<picture><img data-with="panel-face" src="{{ image_url(get_setting('hero_photo_face')) }}" alt="" width="1100" height="1467" loading="lazy" hidden></picture>{% else %}<picture><source media="(max-width: 959px)" srcset="{{ url_for('static', filename='img/range_a-phone.webp') }}"><img data-with="panel-face" src="{{ url_for('static', filename='img/range_a.webp') }}" alt="{{ T('পাথরের ট্রেতে বহুব্রীহি সানস্ক্রিন, অয়েল কন্ট্রোল ফেসওয়াশ আর জাফরান জেল', 'Bohubrihi sunscreen, oil control face wash and saffron gel on a stone tray') }}" width="1100" height="1467" loading="lazy" hidden></picture>{% endif %}
+    {% if get_setting('hero_photo_body') %}<picture><img data-with="panel-body" src="{{ image_url(get_setting('hero_photo_body')) }}" alt="" width="1100" height="1467" loading="lazy" hidden></picture>{% else %}<picture><source media="(max-width: 959px)" srcset="{{ url_for('static', filename='img/soaps-phone.webp') }}"><img data-with="panel-body" src="{{ url_for('static', filename='img/soaps.webp') }}" alt="{{ T('পাথরের ট্রেতে কোজিক আর কোলাজেন সাবান', 'Kojic and collagen soap bars on a stone tray') }}" width="1100" height="1467" loading="lazy" hidden></picture>{% endif %}
   </div>
 </section>
 
@@ -53,12 +53,12 @@
 </section>
 {% endif %}
 
-{# Banners from Admin > Settings (hero slides) appear here when they are filled in. #}
+{# Banners from Admin > Website > Banners appear here when they are filled in. #}
 {% for sfx in ['', '_2', '_3'] if get_setting('hero_headline' ~ sfx) or get_setting('hero_image_url' ~ sfx) %}
 {% if loop.first %}<section class="wrap block promos">{% endif %}
   <a class="promo" href="{{ get_setting('hero_button_link' ~ sfx) or url_for('shop') }}">
     {% if get_setting('hero_image_url' ~ sfx) %}<img src="{{ image_url(get_setting('hero_image_url' ~ sfx)) }}" alt="" loading="lazy">{% endif %}
-    <span><b>{{ get_setting('hero_headline' ~ sfx) | safe }}</b>{% if get_setting('hero_subheadline' ~ sfx) %}<span>{{ get_setting('hero_subheadline' ~ sfx) }}</span>{% endif %}
+    <span><b>{{ T(get_setting('hero_headline' ~ sfx), get_setting('hero_headline' ~ sfx ~ '_en') or get_setting('hero_headline' ~ sfx)) }}</b>{% set _sub = T(get_setting('hero_subheadline' ~ sfx), get_setting('hero_subheadline' ~ sfx ~ '_en') or get_setting('hero_subheadline' ~ sfx)) %}{% if _sub %}<span>{{ _sub }}</span>{% endif %}
     <em>{{ get_setting('hero_button_text' ~ sfx) or T('কিনুন', 'Shop now') }}</em></span>
   </a>
 {% if loop.last %}</section>{% endif %}
@@ -74,7 +74,7 @@
 <section class="said-band" id="customers">
   <div class="wrap block">
     <div class="block-head"><h2>{{ T('কাস্টমাররা যা বলেছেন', 'What customers say') }}</h2><a href="{{ url_for('customers') }}">{{ T('সব দেখুন', 'See all') }}</a></div>
-    {{ shots(storefront.CUSTOMER_POSTS.reviews[:4], T('কাস্টমার রিভিউ', 'Customer reviews'), more=True) }}
+    {{ shots(customer_posts().reviews[:4], T('কাস্টমার রিভিউ', 'Customer reviews'), more=True) }}
   </div>
 </section>
 {{ shot_view() }}

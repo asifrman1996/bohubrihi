@@ -1,53 +1,19 @@
-{% extends 'admin/base.html' %}
-{% block title %}Insights – Admin{% endblock %}
-{% block page_title %}Insights{% endblock %}
-
-{% macro table(title, note, heads, rows, empty) %}
-<section class="admin-table-wrap ins-box"><div class="admin-table-header"><h3>{{ title }}</h3></div>
-  {% if note %}<p class="ins-note">{{ note }}</p>{% endif %}
-  <table class="ins-table"><thead><tr>{% for h in heads %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>
-  {% for r in rows %}<tr>{% for x in r %}<td>{{ x }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ heads|length }}" class="ins-none">{{ empty }}</td></tr>{% endfor %}
-  </tbody></table></section>
-{% endmacro %}
-
+{% extends 'admin/base.html' %}{% block title %}Visitors{% endblock %}{% block heading %}Visitors{% endblock %}
+{% macro table(title, note, heads, rows, empty) %}<section class="card"><h2>{{ title }}</h2>{% if note %}<p class="soft small">{{ note }}</p>{% endif %}
+{% if rows %}<table><thead><tr>{% for h in heads %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for r in rows %}<tr>{% for x in r %}<td>{{ x }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>{% else %}<p class="soft">{{ empty }}</p>{% endif %}</section>{% endmacro %}
 {% block content %}
-<style>
-  .ins-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; align-items: start; margin-top: 18px; }
-  .ins-box { overflow: hidden; } .ins-note { padding: 10px 18px 0; color: var(--muted); font-size: .85rem; }
-  .ins-table { width: 100%; min-width: 0; table-layout: auto; } .ins-table td { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-  .ins-table :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; } .ins-none { color: var(--muted); }
-  .funnel { padding: 14px 18px 18px; display: grid; gap: 4px; }
-  .funnel .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: .92rem; }
-  .funnel .bar { grid-column: 1 / -1; height: 12px; border-radius: 4px; background: var(--bg); } .funnel .bar i { display: block; height: 100%; border-radius: 4px; background: var(--teal); min-width: 2px; }
-  .funnel .lost { color: var(--muted); font-size: .82rem; padding: 2px 0 8px; }
-</style>
-<div class="filter-bar">
-  {% for d, label in [(1, 'Last 24 hours'), (7, '7 days'), (28, '28 days'), (90, '90 days')] %}<a href="{{ url_for('admin_insights', days=d) }}" class="filter-chip {% if days == d %}active{% endif %}">{{ label }}</a>{% endfor %}
-</div>
-{% if not any %}<p class="ins-note" style="padding:0 0 14px;">Counting starts when this page goes live. Come back after the first visitors.</p>{% endif %}
-
-<div class="stat-cards">
-  <div class="stat-card sc-teal"><div class="stat-value">{{ funnel[0].people }}</div><div class="stat-label">Visitors</div></div>
-  <div class="stat-card sc-navy"><div class="stat-value">{{ orders }}</div><div class="stat-label">Orders, not cancelled</div></div>
-  <div class="stat-card sc-lime"><div class="stat-value">৳{{ '{:,}'.format(sales|int) }}</div><div class="stat-label">Order value, with delivery</div></div>
-  <div class="stat-card sc-amber"><div class="stat-value">{{ messenger }}</div><div class="stat-label">Tapped Messenger</div></div>
-</div>
-
-<div class="ins-grid">
-  <section class="admin-table-wrap ins-box"><div class="admin-table-header"><h3>Where people stop</h3></div>
-    <div class="funnel">{% for s in funnel %}
-      <div class="row"><b>{{ s.label }}</b><span>{{ s.people }} ({{ s.share }}%)</span><div class="bar"><i style="width:{{ [s.share, 100]|min }}%"></i></div></div>
-      {% if not loop.last %}<p class="lost">{% if s.people %}{{ s.lost }} left here ({{ s.lost_share }}%){% endif %}</p>{% endif %}
-    {% endfor %}</div></section>
+<nav class="tabs" aria-label="Period">{% for d, label in [(1, 'Last 24 hours'), (7, '7 days'), (28, '28 days'), (90, '90 days')] %}<a href="{{ url_for('admin_insights', days=d) }}"{% if days == d %} class="now"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+<div class="cols even"><div>
+  <section class="card"><h2>Where people stop</h2><div class="funnel">{% for s in funnel %}<div style="display:flex;justify-content:space-between;gap:12px"><b>{{ s.label }}</b><span class="num">{{ s.people }} ({{ s.share }}%)</span></div><div class="bar"><i style="width:{{ [s.share, 100]|min }}%"></i></div>{% if not loop.last %}<p class="soft small" style="margin-bottom:12px">{% if s.people %}{{ s.lost }} left here ({{ s.lost_share }}%){% else %}&nbsp;{% endif %}</p>{% endif %}{% endfor %}</div></section>
   {{ table('Left the order form', 'People who opened the form but did not order, and the last thing they filled in.', ['Where', 'People'], stops, 'Nobody yet.') }}
-  {{ table('Order form mistakes', 'Boxes left empty or filled in wrongly when they tapped the order button.', ['Box', 'People', 'Times'], skipped, 'Nothing yet.') }}
+  {{ table('Order form mistakes', 'Boxes left empty or filled in wrongly.', ['Box', 'People', 'Times'], skipped, 'Nothing yet.') }}
+  {{ table('Where they come from', '', ['Source', 'Visitors', 'Ordered'], sources, 'Nothing yet.') }}
+</div><div>
   {{ table('Products', 'Many views but few adds means the photo, price or text needs work.', ['Product', 'Viewed', 'Added'], products, 'Nothing yet.') }}
   {{ table('Searched but not found', 'What people want that the shop does not show them.', ['Search', 'People', 'Times'], missing, 'Nothing yet.') }}
   {{ table('Searched', '', ['Search', 'People', 'Times'], searches, 'Nothing yet.') }}
-  {{ table('Where they come from', '', ['Source', 'Visitors', 'Ordered'], sources, 'Nothing yet.') }}
-  {{ table('Most opened pages', '', ['Page', 'People', 'Times'], pages, 'Nothing yet.') }}
-  <section class="admin-table-wrap ins-box"><div class="admin-table-header"><h3>Speed on real phones</h3></div>
-    <p class="ins-note" style="padding-bottom:16px;">{% if speed %}Half of all pages were on screen within <b>{{ '%.1f'|format(speed.half) }} seconds</b>, and three out of four within <b>{{ '%.1f'|format(speed.most) }} seconds</b> ({{ speed.pages }} pages). Google calls 2.5 seconds good.{% else %}Nothing measured yet.{% endif %}</p></section>
-  {{ table('Errors in visitors\' browsers', 'Should be empty. Send this list to your developer if it is not.', ['Error', 'People', 'Times'], errors, 'None.') }}
-</div>
+  <section class="card"><h2>Messenger</h2><p>{{ messenger }} {{ 'person' if messenger == 1 else 'people' }} tapped it.</p></section>
+  <section class="card"><h2>Speed on real phones</h2><p>{% if speed %}Three out of four pages were on screen within <b>{{ '%.1f'|format(speed.most) }} seconds</b> ({{ speed.pages }} pages). Google calls 2.5 seconds good.{% else %}Nothing measured yet.{% endif %}</p></section>
+</div></div>
+<details class="card"><summary>More details</summary><div>{{ table('Most opened pages', '', ['Page', 'People', 'Times'], pages, 'Nothing yet.') }}{{ table('Errors in visitors\' browsers', 'Should be empty.', ['Error', 'People', 'Times'], errors, 'None.') }}</div></details>
 {% endblock %}

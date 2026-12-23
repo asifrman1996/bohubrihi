@@ -1,0 +1,11 @@
+{% macro icon(name) %}<svg class="i" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+{% macro back(url, name) %}<a class="back" href="{{ url }}" aria-label="Back to {{ name }}">{{ icon('back') }}</a>{% endmacro %}
+{% macro save(text='Save') %}<div class="savebar"><span class="soft small" data-state></span><button class="btn">{{ text }}</button></div>{% endmacro %}
+{% macro toggle(name, on, text='', url='', label='') %}<label class="switch"><input type="checkbox" name="{{ name }}" value="1"{% if on %} checked{% endif %}{% if url %} data-quick="{{ url }}"{% endif %}{% if label %} aria-label="{{ label }}"{% endif %}><i></i>{{ text }}</label>{% endmacro %}
+{% macro thumb(src) %}{% if src %}<img class="thumb" src="{{ src }}" alt="" loading="lazy">{% else %}<i class="thumb"></i>{% endif %}{% endmacro %}
+{% macro product_tabs(now) %}<nav class="tabs" aria-label="Products">{% for key, name, to in [('products', 'Products', 'admin_products'), ('sets', 'Sets', 'admin_bundles'), ('categories', 'Categories', 'admin_categories')] %}<a href="{{ url_for(to) }}"{% if key == now %} class="now"{% endif %}>{{ name }}</a>{% endfor %}</nav>{% endmacro %}
+{% macro review_tabs(now) %}<nav class="tabs" aria-label="Reviews">{% for key, name, to in [('reviews', 'Star reviews', 'admin_reviews'), ('photos', 'Customer photos', 'admin_review_photos'), ('quotes', 'Quotes', 'admin_testimonials')] %}<a href="{{ url_for(to) }}"{% if key == now %} class="now"{% endif %}>{{ name }}</a>{% endfor %}</nav>{% endmacro %}
+{% macro data(id, value) %}<script type="application/json" id="{{ id }}">{{ value|tojson }}</script>{% endmacro %}
+{% macro dates(thing) %}<div class="pair"><label class="field"><span>First day</span><input type="date" name="starts" value="{{ thing.starts or '' }}"></label><label class="field"><span>Last day</span><input type="date" name="ends" value="{{ thing.ends or '' }}"><small>Leave empty for no end.</small></label></div>{% endmacro %}
+{% macro see(url) %}<a class="btn light" href="{{ url }}" target="_blank">{{ icon('shop') }}See it</a>{% endmacro %}
+{% macro next_button(o) %}{% if o.status in NEXT %}<button type="button" class="btn" data-status="{{ NEXT[o.status][0] }}" data-url="{{ url_for('admin_update_order_status', oid=o.id) }}">{{ NEXT[o.status][1] }}</button>{% endif %}{% endmacro %}

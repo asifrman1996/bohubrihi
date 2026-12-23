@@ -14,7 +14,7 @@
 {# A row of customer posts; a tap opens one bigger (store.js). #}
 {% macro shots(items, label, more=False) %}
 <div class="shots" tabindex="0" role="group" aria-label="{{ label }}">
-  {% for p in items %}<button type="button"><img src="{{ url_for('static', filename='img/customers/' ~ p.img) }}" alt="{{ p.text }}{% if p.name %} ({{ p.name }}){% endif %}" width="800" height="1000" loading="lazy"></button>{% endfor %}
+  {% for p in items %}<button type="button"><img src="{{ post_picture(p.img) }}" alt="{{ p.text }}{% if p.name %} ({{ p.name }}){% endif %}" width="800" height="1000" loading="lazy"></button>{% endfor %}
   {% if more %}<a class="shots-more" href="{{ url_for('customers') }}"><b>{{ T('আরও রিভিউ আর পার্সেলের ছবি', 'More reviews and parcel photos') }}</b><span>{{ T('সব দেখুন', 'See all') }} →</span></a>{% endif %}
 </div>
 {% endmacro %}
@@ -30,7 +30,7 @@
   {% for v in variants %}
   {% set sel = v.in_stock and not ns.on and v.price == p.price %}
   {% if sel %}{% set ns.on = true %}{% endif %}
-  <button type="button" class="size" data-size="{{ v.label }}" data-price="{{ v.price }}" data-orig="{{ v.original_price or '' }}"
+  <button type="button" class="size" data-size="{{ v.label }}" data-price="{{ v.price }}" data-orig="{{ v.original_price if (v.original_price or 0) > v.price else '' }}"
           aria-pressed="{{ 'true' if sel else 'false' }}"{% if not v.in_stock %} disabled{% endif %}>{{ v.label }}</button>
   {% endfor %}
 </div>
@@ -44,13 +44,13 @@
          data-words="{{ storefront.search_words(p.name, p.category.name) }}" data-parts="{{ storefront.search_parts(p.name) }}"{% if order %} data-order="{{ order }}"{% endif %}>
   <a class="card-pic" href="{{ url_for('product_detail', pid=p.id) }}" tabindex="-1" aria-hidden="true">
     {{ picture(p.image, p.name, bn, 440, eager) }}
-    {% if storefront.is_premium(p.name) %}<span class="tag">{{ T('প্রিমিয়াম', 'Premium') }}</span>{% endif %}
+    {% if p.sale_percent %}<span class="tag sale">{{ T('%s%% ছাড়', '%s%% off')|format(p.sale_percent) }}</span>{% elif storefront.is_premium(p.name) %}<span class="tag">{{ T('প্রিমিয়াম', 'Premium') }}</span>{% endif %}
   </a>
   <div class="card-body">
     <h3><a href="{{ url_for('product_detail', pid=p.id) }}">{{ both_names(p.name, bn) }}</a></h3>
     {% if p.variants %}{{ size_picker(p, p.variants, p.id) }}{% elif p.weight %}<div class="sizes"><span class="size only">{{ p.weight }}</span></div>{% endif %}
     <div class="card-buy">
-      <span class="price"><span data-price-out>{{ taka(p.price) }}</span>{% if p.original_price and p.original_price > p.price %} <s>{{ taka(p.original_price) }}</s>{% endif %}</span>
+      <span class="price"><span data-price-out>{{ taka(p.price) }}</span> <s data-orig-out>{% if p.original_price and p.original_price > p.price %}{{ taka(p.original_price) }}{% endif %}</s></span>
       <button type="button" class="add" data-add aria-label="{{ T('যোগ করুন', 'Add') }}: {{ show_name(p.name) }}">{{ T('যোগ করুন', 'Add') }}</button>
     </div>
   </div>
@@ -58,8 +58,7 @@
 {% endmacro %}
 
 {% macro set_card(b, tint='t-sets') %}
-{% set info = storefront.SETS_BY_KEY.get(storefront.key(b.name), {}) %}
-<article class="set {{ tint }}" data-item data-id="{{ b.id }}" data-name="{{ b.name }}" data-bn="{{ info.bn or '' }}" data-price="{{ b.price }}" data-image="{{ sized_image_url(b.image, 440) }}" data-cat="Bundle" data-type="bundle">
+<article class="set {{ tint }}" data-item data-id="{{ b.id }}" data-name="{{ b.name }}" data-bn="{{ storefront.bn_name(b.name) }}" data-price="{{ b.price }}" data-image="{{ sized_image_url(b.image, 440) }}" data-cat="Bundle" data-type="bundle">
   {# Products still waiting for a photo are named in the list below. #}
   {% set pics = b['items']|selectattr('product.image')|list or b['items'] %}
   <a class="set-pics n{{ [pics|length, 4]|min }}" href="{{ url_for('bundle_detail', bid=b.id) }}" tabindex="-1" aria-hidden="true">
@@ -67,7 +66,7 @@
     {% else %}{% for bi in pics[:4] %}{{ picture(bi.product.image, bi.product.name, storefront.bn_name(bi.product.name)) }}{% endfor %}{% endif %}
   </a>
   <div class="set-body">
-    <h3><a href="{{ url_for('bundle_detail', bid=b.id) }}">{{ both_names(b.name, info.bn) }}</a></h3>
+    <h3><a href="{{ url_for('bundle_detail', bid=b.id) }}">{{ both_names(b.name, storefront.bn_name(b.name)) }}</a></h3>
     {% if b.original_price > b.price %}<p class="saves">{{ T('আলাদা কেনার চেয়ে %s কম', '%s less than buying separately')|format(taka(b.original_price - b.price)) }}</p>{% endif %}
     <ul>{% for bi in b['items'] %}<li>{{ show_name(bi.product.name) }}{% if bi.quantity > 1 %} × {{ bi.quantity }}{% endif %}</li>{% endfor %}</ul>
     <div class="card-buy">
@@ -86,7 +85,7 @@
 
 {# Short version, shown before checkout so the charge is never a surprise. #}
 {% macro delivery_line() %}
-{% set lo, hi = delivery_fees.values()|min, delivery_fees.values()|max %}<span>{{ T('ডেলিভারি ৳%s থেকে ৳%s, সাথে %s%% ক্যাশ অন ডেলিভারি চার্জ।'|format(lo, hi, cod_percent), 'Delivery ৳%s to ৳%s, plus a %s%% cash on delivery charge.'|format(lo, hi, cod_percent)) }}</span>
+{% set lo, hi = delivery_fees.values()|min, delivery_fees.values()|max %}<span>{{ T('ডেলিভারি ৳%s'|format(lo), 'Delivery ৳%s'|format(lo)) }}{% if hi != lo %}{{ T(' থেকে ৳%s'|format(hi), ' to ৳%s'|format(hi)) }}{% endif %}{% if cod_percent %}{{ T(', সাথে %s%% ক্যাশ অন ডেলিভারি চার্জ।'|format(cod_percent), ', plus a %s%% cash on delivery charge.'|format(cod_percent)) }}{% else %}{{ T('।', '.') }}{% endif %}</span>
 {% endmacro %}
 
 {% macro delivery_table() %}
@@ -94,7 +93,7 @@
   <div><dt>{{ T('ঢাকা সিটি', 'Dhaka city') }}</dt><dd>৳{{ delivery_fees['dhaka'] }}</dd></div>
   <div><dt>{{ T('ঢাকার আশেপাশে', 'Around Dhaka') }} <small>{{ T('সাভার, গাজীপুর, নারায়ণগঞ্জ, কেরানীগঞ্জ, টঙ্গী', 'Savar, Gazipur, Narayanganj, Keraniganj, Tongi') }}</small></dt><dd>৳{{ delivery_fees['sub-urban'] }}</dd></div>
   <div><dt>{{ T('ঢাকার বাইরে', 'Outside Dhaka') }}</dt><dd>৳{{ delivery_fees['outside'] }}</dd></div>
-  <div><dt>{{ T('ওজন চার্জ', 'Weight charge') }} <small>{{ T('১ কেজির পর প্রতি বাড়তি কেজিতে', 'for each extra kg after the first') }}</small></dt><dd>৳{{ weight_fee }}</dd></div>
-  <div><dt>{{ T('ক্যাশ অন ডেলিভারি চার্জ', 'Cash on delivery charge') }} <small>{{ T('পুরো টাকার ওপর, ডেলিভারির সাথে যোগ হয়', 'on the full amount, added to delivery') }}</small></dt><dd>{{ cod_percent }}%</dd></div>
+  {% if weight_fee %}<div><dt>{{ T('ওজন চার্জ', 'Weight charge') }} <small>{{ T('১ কেজির পর প্রতি বাড়তি কেজিতে', 'for each extra kg after the first') }}</small></dt><dd>৳{{ weight_fee }}</dd></div>{% endif %}
+  {% if cod_percent %}<div><dt>{{ T('ক্যাশ অন ডেলিভারি চার্জ', 'Cash on delivery charge') }} <small>{{ T('পুরো টাকার ওপর, ডেলিভারির সাথে যোগ হয়', 'on the full amount, added to delivery') }}</small></dt><dd>{{ cod_percent }}%</dd></div>{% endif %}
 </dl>
 {% endmacro %}

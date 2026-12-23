@@ -2,14 +2,13 @@
 {% from 'store/_cards.html' import taka with context %}
 {% block title %}{{ T('অর্ডার হয়েছে', 'Order placed') }} | Bohubrihi Organics{% endblock %}
 {% block content %}
-{% set subtotal = namespace(n=0) %}{% for i in order['items'] %}{% set subtotal.n = subtotal.n + i.price * i.qty %}{% endfor %}
 <div class="wrap page narrow" data-clarity-mask="true">
   <h1>{{ T('ধন্যবাদ', 'Thank you') }}, {{ order.customer_name }}!</h1>
   <p>{% if lang == 'bn' %}আপনার অর্ডার <b>#{{ order.id }}</b> আমরা পেয়েছি। পার্সেল পাঠানোর আগে <b>{{ order.customer_phone }}</b> নম্বরে যোগাযোগ করে কনফার্ম করব।{% else %}We have your order <b>#{{ order.id }}</b>. Before we send the parcel we'll contact you on <b>{{ order.customer_phone }}</b> to confirm.{% endif %}</p>
   <p>{{ T('নম্বরটা ভুল হলে', 'Wrong number?') }} <a href="https://m.me/bohubrihicosmeticsofficial1908" target="_blank" rel="noopener">{{ T('মেসেঞ্জারে জানান', 'Tell us on Messenger') }}</a>{{ T('।', '.') }}</p>
   <div class="summary">
     {% for item in order['items'] %}<p><span>{{ show_name(item.name) }} × {{ item.qty }}</span><b>{{ taka(item.price * item.qty) }}</b></p>{% endfor %}
-    <dl><div><dt>{{ T('ডেলিভারি, চার্জসহ', 'Delivery, with charges') }}</dt><dd>{{ taka(order.total - subtotal.n) }}</dd></div><div class="grand"><dt>{{ T('পার্সেল পেয়ে দেবেন', 'To pay on delivery') }}</dt><dd>{{ taka(order.total) }}</dd></div></dl>
+    <dl>{% if order.discount %}<div><dt>{{ T('কুপন', 'Coupon') }} {{ order.coupon }}</dt><dd>−{{ taka(order.discount) }}</dd></div>{% endif %}<div><dt>{{ T('ডেলিভারি, চার্জসহ', 'Delivery, with charges') }}</dt><dd>{{ taka(order.charges) }}</dd></div><div class="grand"><dt>{{ T('পার্সেল পেয়ে দেবেন', 'To pay on delivery') }}</dt><dd>{{ taka(order.total) }}</dd></div></dl>
   </div>
   <a class="btn" href="{{ url_for('shop') }}">{{ T('আরও প্রোডাক্ট দেখুন', 'See more products') }}</a>
   <button type="button" class="btn soft" data-install hidden>{{ T('ফোনে অ্যাপের মতো রাখুন', 'Keep it on your phone like an app') }}</button>
@@ -30,7 +29,7 @@
     localStorage.setItem('bbLastOrder', '{{ order.id }}');
     const items = {{ order['items']|tojson }};
     trackItems('purchase', items, 'Purchase',
-      { transaction_id: '{{ order.id }}', shipping: {{ order.total }} - items.reduce((sum, i) => sum + i.price * i.qty, 0) }, { eventID: 'order-{{ order.id }}' });
+      { transaction_id: '{{ order.id }}', shipping: {{ order.charges }}{% if order.discount %}, coupon: {{ order.coupon|tojson }}, value: {{ order.goods - order.discount }}{% endif %} }, { eventID: 'order-{{ order.id }}' });
   }
 </script>
 {% endblock %}

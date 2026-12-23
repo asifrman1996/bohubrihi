@@ -140,7 +140,7 @@
 
 {% set _ann = get_setting('announcement_text') %}
 {% set lang_switch %}<button type="button" class="lang-switch" data-lang="{{ T('en', 'bn') }}" lang="{{ T('en', 'bn') }}">{{ T('English', 'বাংলা') }}</button>{% endset %}
-<div class="announce"><p>{% if get_setting('announcement_active') == '1' and _ann %}{{ local(_ann) }}{% endif %}</p>{{ lang_switch }}</div>
+<div class="announce"><p>{% if get_setting('announcement_active') == '1' and _ann %}{{ T(local(_ann), get_setting('announcement_en') or local(_ann)) }}{% endif %}</p>{{ lang_switch }}</div>
 
 <header class="top">
   <div class="wrap top-in">

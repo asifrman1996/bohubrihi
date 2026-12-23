@@ -1,0 +1,5 @@
+{% extends 'admin/base.html' %}{% from 'admin/_parts.html' import back, save with context %}
+{% block title %}Delivery charges{% endblock %}{% block back %}{{ back(url_for('admin_website'), 'website') }}{% endblock %}{% block heading %}Delivery charges{% endblock %}
+{% block content %}<form data-save class="card"><p class="soft" style="margin-bottom:14px">These change everywhere at once: checkout, product pages and the home page. Orders already placed stay as they are.</p>
+<div class="two">{% for key, name, unit in names %}<label class="field"><span>{{ name }}</span><div class="unit{% if unit == '%' %} pct{% endif %}"><input name="{{ key }}" value="{{ values[key] }}" inputmode="decimal"></div>{% if unit == '%' %}<small>Of everything the courier collects.</small>{% endif %}</label>{% endfor %}</div>{{ save('Save charges') }}</form>
+<p class="soft small">If you wrote a price into the Delivery page yourself, change it <a href="{{ url_for('admin_edit_page', slug='shipping') }}">there</a> too.</p>{% endblock %}

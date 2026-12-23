@@ -1,0 +1,13 @@
+{% extends 'admin/base.html' %}{% from 'admin/_parts.html' import back, save with context %}
+{% block title %}Banners{% endblock %}{% block back %}{{ back(url_for('admin_website'), 'website') }}{% endblock %}{% block heading %}Banners{% endblock %}
+{% block content %}
+<p class="soft" style="margin-bottom:14px">They show under the best sellers on the home page. An empty one does not show.</p>
+<form data-save>
+{% for n in banners %}<details class="card"{% if loop.first or get_setting('hero_headline' ~ n) or get_setting('hero_image_url' ~ n) %} open{% endif %}><summary>Banner {{ loop.index }}</summary><div>
+  <div class="photos field" data-photo="hero_image_url{{ n }}" data-shape="1.7778" data-value="{{ get_setting('hero_image_url' ~ n) }}" data-src="{{ image_url(get_setting('hero_image_url' ~ n)) }}"></div>
+  <div class="two">{% for key, name in [('hero_headline' ~ n, 'Heading in Bangla'), ('hero_headline' ~ n ~ '_en', 'Heading in English'), ('hero_subheadline' ~ n, 'Line under it, in Bangla'), ('hero_subheadline' ~ n ~ '_en', 'Line under it, in English'), ('hero_button_text' ~ n, 'Button')] %}<label class="field"><span>{{ name }}</span><input name="{{ key }}" value="{{ get_setting(key) }}"{% if 'button' in key %} placeholder="Shop now"{% endif %}></label>{% endfor %}
+  {% set now = get_setting('hero_button_link' ~ n) %}<label class="field"><span>Leads to</span><input name="hero_button_link{{ n }}" value="{{ now }}" list="links" placeholder="All products"><small>Type to find a page of the shop, or paste a link.</small></label></div>
+</div></details>{% endfor %}
+<datalist id="links">{% for url, name in links %}<option value="{{ url }}">{{ name }}</option>{% endfor %}</datalist>
+{{ save('Save banners') }}</form>
+{% endblock %}

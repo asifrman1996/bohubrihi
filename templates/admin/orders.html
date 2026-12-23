@@ -1,63 +1,20 @@
-{% extends 'admin/base.html' %}
-{% block title %}Orders – Admin{% endblock %}
-{% block page_title %}Orders{% endblock %}
-
+{% extends 'admin/base.html' %}{% from 'admin/_parts.html' import icon, next_button with context %}
+{% block title %}Orders{% endblock %}{% block heading %}Orders{% endblock %}
 {% block content %}
-<div class="filter-bar">
-  <a href="{{ url_for('admin_orders') }}" class="filter-chip {% if not status %}active{% endif %}">All Orders</a>
-  {% for s, label in [('pending','⏳ Pending'),('confirmed','✅ Confirmed'),('shipped','🚚 Shipped'),('delivered','🎉 Delivered'),('cancelled','❌ Cancelled')] %}
-  <a href="{{ url_for('admin_orders') }}?status={{ s }}" class="filter-chip {% if status == s %}active{% endif %}">{{ label }}</a>
-  {% endfor %}
-</div>
-
-<div class="admin-table-wrap orders-table-wrap">
-  <div class="admin-table-header">
-    <h3>{{ orders|length }} Order{% if orders|length != 1 %}s{% endif %}</h3>
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th>Order #</th>
-        <th>Customer</th>
-        <th>Phone</th>
-        <th>City</th>
-        <th>Items</th>
-        <th>Total</th>
-        <th>Status</th>
-        <th>Date</th>
-        <th>Action</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for o in orders %}
-      {% set sc = {'pending':'yellow','confirmed':'blue','shipped':'purple','delivered':'green','cancelled':'red'} %}
-      <tr>
-        <td data-label="Order #"><strong>#{{ o.id }}</strong></td>
-        <td data-label="Customer">{{ o.customer_name }}</td>
-        <td data-label="Phone">{{ o.customer_phone }}</td>
-        <td data-label="City">{{ o.city }}</td>
-        <td data-label="Items" style="color:var(--muted); font-size:.85rem;">{{ o.items|length }} item(s)</td>
-        <td data-label="Total" style="font-weight:700; color:var(--teal-dark);">৳{{ o.total|int }}</td>
-        <td data-label="Status"><span class="badge badge-{{ sc.get(o.status,'yellow') }}">{{ o.status|title }}</span></td>
-        <td data-label="Date" style="color:var(--muted); font-size:.85rem;">{{ o.created_at.strftime('%d %b %Y') }}</td>
-        <td data-label="">
-          <div style="display:flex; gap:6px; justify-content:flex-end;">
-            <a href="{{ url_for('admin_order_detail', oid=o.id) }}" class="btn-sm btn-navy">View</a>
-            <form method="POST" action="{{ url_for('admin_delete_order', oid=o.id) }}"
-                  onsubmit="return confirm('Delete order #{{ o.id }}? This cannot be undone.')">
-              <button type="submit" class="btn-sm" style="background:#dc2626; color:#fff; border:none;">🗑️</button>
-            </form>
-          </div>
-        </td>
-      </tr>
-      {% else %}
-      <tr class="empty-row">
-        <td colspan="9" style="text-align:center; color:var(--muted); padding:48px;">
-          No orders found.
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
+<form class="find" role="search">{{ icon('find') }}<input type="search" name="q" value="{{ search }}" placeholder="Name, mobile or order number" aria-label="Find an order"></form>
+{% if search %}<p style="margin-bottom:12px"><b>Results for “{{ search }}”</b> · <a href="{{ url_for('admin_orders') }}">Clear</a></p>{% else %}
+<nav class="tabs" aria-label="Orders">{% for key, name in STATUSES.items() %}<a href="{{ url_for('admin_orders', status=key) }}"{% if key == status %} class="now"{% endif %}>{{ name }} <small class="num"{% if key == 'pending' %} data-new-orders{% endif %}>{{ counts.get(key, 0) }}</small></a>{% endfor %}<a href="{{ url_for('admin_orders', status='all') }}"{% if status == 'all' %} class="now"{% endif %}>All <small>{{ total }}</small></a></nav>{% endif %}
+{% if status in DO_NOW and not search and orders %}<p class="soft" style="margin-bottom:10px">{{ DO_NOW[status] }}</p>{% endif %}
+{% for o in orders %}
+<article class="order">
+  <a href="{{ url_for('admin_order_detail', oid=o.id) }}">
+    <div class="top"><span class="soft num">#{{ o.id }}</span><span class="soft small">{{ o.created_at|ago }}</span>{% if search or status == 'all' %}<span class="badge {{ o.status }}">{{ STATUSES.get(o.status, o.status) }}</span>{% endif %}<b class="num">{{ o.total|taka }}</b></div>
+    <p class="who">{{ o.customer_name }}</p>
+    <p class="items">{% for i in o['items'] %}{{ i.name }}{% if i.qty > 1 %} × {{ i.qty }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>
+    <p class="small">{{ o.city }}{% if o.notes %} · Has a note{% endif %}</p>
+  </a>
+  {% if o.status in NEXT %}<div class="acts"><a class="btn light slim" href="tel:{{ o.customer_phone }}">{{ icon('phone') }}Call</a>{{ next_button(o) }}</div>{% endif %}
+</article>
+{% else %}<div class="card empty"><b>{{ 'No order found' if search else 'Nothing here' }}</b>{{ 'Try the mobile number or the order number.' if search else 'New orders appear here by themselves.' if status == 'pending' else 'There are no orders with this status.' }}</div>{% endfor %}
+{% if more %}<a class="btn light wide" href="{{ url_for('admin_orders', status=status, q=search or None, page=next_page) }}">Show older orders</a>{% endif %}
 {% endblock %}

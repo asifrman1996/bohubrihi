@@ -1,0 +1,21 @@
+{% extends 'admin/base.html' %}{% block title %}How to{% endblock %}{% block heading %}How do I…{% endblock %}
+{% set guide = [
+  ('Orders', [
+    ('handle a new order?', 'Open it and call the customer. If all is right, tap Confirm. Then send the parcel. When it has arrived, tap Mark as delivered. If it comes back, cancel it.', 'Open orders', 'admin_orders'),
+    ('change an order?', 'Open the order and tap Edit. You can change products, quantity, address and charges.', 'Open orders', 'admin_orders'),
+    ('use the emojis in Slack?', 'On the order’s message, ✅ makes it Confirmed, 💯 Delivered and ❌ Cancelled. Take the emoji away to undo it.', '', ''),
+    ('undo a wrong tap?', 'Tap Undo in the message right away. Later, open the order and tap “Go back to”.', '', '')]),
+  ('Products', [
+    ('stop selling something for now?', 'Turn its switch off. It leaves the shop but nothing is lost. Turn it on when you have it again.', 'Open products', 'admin_products'),
+    ('change a price?', 'Open the product, type the new price and tap Save.', 'Open products', 'admin_products'),
+    ('add a product?', 'You need a name, a size, a price and a category. Add a photo too: people rarely buy without one.', 'Add a product', 'admin_add_product')]),
+  ('Offers', [
+    ('put products on sale?', 'Choose the products, the discount and the days. Do not change the prices yourself: they come back alone after the last day.', 'New sale', 'admin_add_sale'),
+    ('give someone a discount code?', 'Make a code such as EID10 and send it to them. They type it at checkout.', 'New code', 'admin_add_coupon')]),
+  ('Website', [
+    ('change the first page of the shop?', 'Choose the best sellers and their order, and the photos at the top.', 'Open home page', 'admin_home_page'),
+    ('change the delivery charge?', 'Type the new amount. New orders use it at once, old orders stay the same.', 'Open delivery charges', 'admin_charges'),
+    ('show a customer review?', 'Reviews from the website wait until you turn them on. Screenshots go under Customer photos.', 'Open reviews', 'admin_reviews')])] %}
+{% block content %}<div class="cols even">{% for part in [guide[:2], guide[2:]] %}<div>{% for name, rows in part %}<section class="card"><h2>{{ name }}</h2>
+{% for q, a, text, to in rows %}<details class="how"><summary>…{{ q }}</summary><p>{{ a }}</p>{% if to %}<a href="{{ url_for(to) }}">{{ text }}</a>{% endif %}</details>{% endfor %}</section>{% endfor %}</div>{% endfor %}</div>
+<p class="soft small">Customers do not get a message when you change an order. Call or write to them yourself.</p>{% endblock %}

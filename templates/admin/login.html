@@ -1,28 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Login – Bohubrihi</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}?v={{ cache_bust }}">
-  <link rel="icon" type="image/png" href="{{ url_for('static', filename='uploads/logo.png') }}?v={{ cache_bust }}">
-</head>
-<body>
-<div class="login-wrap">
-  <div class="login-card">
-    <div class="login-logo">Bohubrihi<span>.</span></div>
-    <div class="login-sub">Admin Panel · Secure Login</div>
-    {% if error %}
-    <div class="login-error">{{ error }}</div>
-    {% endif %}
-    <form method="POST">
-      <div class="form-group" style="margin-bottom:16px; text-align:left;">
-        <label style="display:block;font-size:.85rem;font-weight:600;color:var(--navy);margin-bottom:6px;">Password</label>
-        <input type="password" name="password" placeholder="Enter admin password" autofocus required>
-      </div>
-      <button type="submit" class="login-btn">Login →</button>
-    </form>
-  </div>
-</div>
-</body>
-</html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Log in | Bohubrihi admin</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}?v={{ cache_bust }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}?v={{ cache_bust }}"><link rel="icon" type="image/png" href="{{ url_for('static', filename='img/icon.png') }}"></head>
+<body><div class="login"><form method="POST" class="card">
+  <img src="{{ image_url(get_setting('logo_url')) or url_for('static', filename='uploads/logo.png') }}" alt="Bohubrihi Organics">
+  <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" autofocus required></label><label class="switch" style="margin:-8px 0 12px"><input type="checkbox" onchange="document.querySelector('[name=password]').type = this.checked ? 'text' : 'password'"><i></i>Show password</label>
+  {% if error %}<p class="bad" role="alert" style="margin-bottom:14px">{{ error }}</p>{% endif %}
+  <button class="btn wide">Log in</button>
+</form></div></body></html>

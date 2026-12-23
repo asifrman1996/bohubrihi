@@ -28,7 +28,7 @@ function trackItems(name, lines, fbName, extra = {}, fbOptions) {
       return { item_id: id(i), item_name, item_variant, item_category: i.cat, price: i.price, quantity: i.qty };
     }),
   }, fbName, {
-    currency: 'BDT', value, content_type: 'product', content_ids: lines.map(id),
+    currency: 'BDT', value: extra.value ?? value, content_type: 'product', content_ids: lines.map(id),
     content_name: lines.map(i => i.name).join(', '), num_items: lines.reduce((n, i) => n + i.qty, 0),
     contents: lines.map(i => ({ id: id(i), quantity: i.qty, item_price: i.price })),
   }, fbOptions);

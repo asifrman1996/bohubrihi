@@ -1,66 +1,9 @@
-{% extends 'admin/base.html' %}
-{% block title %}Categories – Admin{% endblock %}
-{% block page_title %}Categories{% endblock %}
-
-{% block content %}
-<div style="display:grid; grid-template-columns:1fr 360px; gap:24px; align-items:start;">
-  <!-- Categories Table -->
-  <div class="admin-table-wrap">
-    <div class="admin-table-header">
-      <h3>{{ categories|length }} Categories</h3>
-    </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Icon</th>
-          <th>Name</th>
-          <th>Slug</th>
-          <th>Products</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for cat in categories %}
-        <tr>
-          <td style="font-size:1.5rem;">{{ cat.icon }}</td>
-          <td style="font-weight:700; color:var(--navy);">{{ cat.name }}</td>
-          <td style="color:var(--muted); font-size:.85rem; font-family:monospace;">{{ cat.slug }}</td>
-          <td>
-            <span class="badge {% if cat.products|length > 0 %}badge-green{% else %}badge-yellow{% endif %}">
-              {{ cat.products|length }}
-            </span>
-          </td>
-          <td>
-            {% if cat.products|length == 0 %}
-            <form method="POST" action="{{ url_for('admin_delete_category', cid=cat.id) }}"
-                  onsubmit="return confirm('Delete category {{ cat.name }}?')">
-              <button type="submit" class="btn-sm btn-red">🗑 Delete</button>
-            </form>
-            {% else %}
-            <span style="color:var(--muted); font-size:.8rem;">Has products</span>
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-
-  <!-- Add Category -->
-  <div style="background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:28px;">
-    <h3 style="font-size:1rem; font-weight:700; color:var(--navy); margin-bottom:20px;">➕ Add New Category</h3>
-    <form method="POST" action="{{ url_for('admin_add_category') }}">
-      <div class="form-group">
-        <label>Category Name *</label>
-        <input type="text" name="name" required placeholder="e.g. Face Serums">
-      </div>
-      <div class="form-group">
-        <label>Emoji Icon</label>
-        <input type="text" name="icon" placeholder="🌿" maxlength="4" value="🌿">
-        <small style="color:var(--muted); font-size:.78rem;">Pick an emoji that represents the category</small>
-      </div>
-      <button type="submit" class="btn btn-teal">Add Category</button>
-    </form>
-  </div>
-</div>
+{% extends 'admin/base.html' %}{% from 'admin/_parts.html' import icon, product_tabs with context %}
+{% block title %}Categories{% endblock %}{% block heading %}Products{% endblock %}
+{% block content %}{{ product_tabs('categories') }}
+<p class="soft small" style="margin-bottom:8px">Drag to change the order in the shop's menu. A category without products does not show there.</p>
+<div class="list" data-sort="{{ url_for('admin_order_categories') }}">{% for c in categories %}<div class="row" data-item="{{ c.id }}" data-row style="background:var(--card)"><button type="button" class="grip" aria-label="Move {{ c.name }}. Drag, or use the arrow keys">{{ icon('grip') }}</button><div class="grow"><b>{{ c.name }}</b><div class="soft small">{{ category_bn(c) ~ " · " if category_bn(c) != c.name }}{{ counts.get(c.id, 0) }} on the website</div></div>
+  <button type="button" class="ico" aria-label="Rename {{ c.name }}" data-rename="{{ url_for('admin_rename_category', cid=c.id) }}" data-name="{{ c.name }}" data-bn="{{ category_bn(c) if category_bn(c) != c.name }}">{{ icon('pen') }}</button>
+  {% if not all_counts.get(c.id) %}<button type="button" class="ico" aria-label="Delete {{ c.name }}" data-post="{{ url_for('admin_delete_category', cid=c.id) }}" data-sure="Delete {{ c.name }}?">{{ icon('x') }}</button>{% endif %}</div>{% endfor %}</div>
+<form class="card" method="POST" action="{{ url_for('admin_add_category') }}"><h2>New category</h2><div class="two"><label class="field"><span>Name in English</span><input name="name" required maxlength="100" placeholder="Baby care"></label><label class="field"><span>Name in Bangla</span><input name="bn" maxlength="100" lang="bn"></label></div><button class="btn">Add category</button></form>
 {% endblock %}

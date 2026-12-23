@@ -1,0 +1,5 @@
+{% extends 'admin/base.html' %}{% from 'admin/_parts.html' import back, save, toggle with context %}
+{% block title %}Message at the top{% endblock %}{% block back %}{{ back(url_for('admin_website'), 'website') }}{% endblock %}{% block heading %}Message at the top{% endblock %}
+{% block content %}<form data-save class="card"><p class="soft" style="margin-bottom:10px">The short message above every page of the shop.</p>
+{{ toggle('announcement_active', get_setting('announcement_active') == '1', 'Show it') }}
+<label class="field" style="margin-top:12px"><span>In Bangla</span><input name="announcement_text" value="{{ text }}" maxlength="200" lang="bn"></label><label class="field"><span>In English</span><input name="announcement_en" value="{{ english }}" maxlength="200"></label>{{ save() }}</form>{% endblock %}

@@ -1,0 +1,11 @@
+{% extends 'admin/base.html' %}{% from 'admin/_parts.html' import icon, back, save, data with context %}
+{% block title %}Home page{% endblock %}{% block back %}{{ back(url_for('admin_website'), 'website') }}{% endblock %}{% block heading %}Home page{% endblock %}
+{% block content %}
+<form data-save><div class="cols even">
+  <section class="card"><h2>Best sellers</h2><p class="soft small">Up to 8, in the order customers see them. Drag to move one.</p><div data-pick="best" data-most="8" data-value="{{ best|tojson }}"></div></section>
+  <div>{% for slug, name in groups %}<section class="card"><h2>Top of the page: {{ name }}</h2><p class="soft small">The photo and the three products customers see when they tap “{{ name }}”.</p>
+    <div class="photos" data-photo="photo_{{ slug }}" data-shape="0.75" data-value="{{ get_setting('hero_photo_' ~ slug) }}" data-src="{{ image_url(get_setting('hero_photo_' ~ slug)) or url_for('static', filename='img/' ~ built_in[slug] ~ '-phone.webp') }}" data-default="{{ url_for('static', filename='img/' ~ built_in[slug] ~ '-phone.webp') }}"></div>
+    <div data-pick="top_{{ slug }}" data-most="3" data-value="{{ top[slug]|tojson }}" style="margin-top:12px"></div><p class="note">The three products show on computers. Phones show the photo.</p></section>{% endfor %}</div>
+</div>{{ save('Save home page') }}</form>
+{% endblock %}
+{% block data %}{{ data('products', products) }}{% endblock %}

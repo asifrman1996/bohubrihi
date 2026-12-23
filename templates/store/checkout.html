@@ -13,6 +13,8 @@
   <div id="nothingYet" hidden><p>{{ T('কার্ট এখনো খালি।', 'Your cart is empty.') }}</p><a class="btn" href="{{ url_for('shop') }}">{{ T('প্রোডাক্ট দেখুন', 'See products') }}</a></div>
   <form method="POST" action="{{ url_for('checkout') }}" class="checkout" id="checkoutForm">
     <input type="hidden" name="cart_data" id="cartDataInput">
+    <input type="hidden" name="seen" id="seenInput">
+    <input type="hidden" name="coupon" id="couponInput">
     <div class="form">
       <p class="notice me" id="meNote" hidden><span>{{ T('গতবারের নাম-ঠিকানা বসিয়ে দিয়েছি। একবার দেখে নিন।', 'We filled in your details from last time. Please check them.') }}</span> <button type="button" class="link" id="forgetMe">{{ T('আপনি নন? মুছে দিন', 'Not you? Clear') }}</button></p>
       <div class="two">
@@ -34,7 +36,12 @@
     <aside class="summary">
       <h2>{{ T('আপনার অর্ডার', 'What you are buying') }}</h2>
       <div id="checkoutSummary"></div>
-      <dl><div><dt>{{ T('প্রোডাক্ট', 'Products') }}</dt><dd id="summarySubtotal">৳0</dd></div><div><dt>{{ T('ডেলিভারি', 'Delivery') }}</dt><dd id="summaryDelivery"></dd></div><div class="part" hidden><dt id="partZone"></dt><dd id="summaryZone"></dd></div><div class="part" id="weightRow" hidden><dt>{{ T('বাড়তি ওজন', 'Extra weight') }}</dt><dd id="summaryWeight"></dd></div><div class="part" hidden><dt>{{ T('ক্যাশ অন ডেলিভারি চার্জ', 'Cash on delivery charge') }} ({{ cod_percent }}%)</dt><dd id="summaryCod"></dd></div><div class="grand" id="totalRow"><dt>{{ T('মোট', 'Total') }}</dt><dd id="summaryTotal">৳0</dd></div></dl>
+      {% if has_coupon %}
+      <details class="coupon" id="couponBox"{% if f.get('coupon') %} open{% endif %}><summary>{{ T('কুপন কোড আছে?', 'Have a coupon code?') }}</summary>
+        <div><input id="couponText" value="{{ f.get('coupon', '') }}" maxlength="40" autocomplete="off" autocapitalize="characters" aria-label="{{ T('কুপন কোড', 'Coupon code') }}" aria-describedby="couponSays"><button type="button" class="btn soft" id="couponApply">{{ T('ব্যবহার করুন', 'Apply') }}</button></div>
+        <p class="err" id="couponSays" role="status" hidden></p></details>
+      {% endif %}
+      <dl><div><dt>{{ T('প্রোডাক্ট', 'Products') }}</dt><dd id="summarySubtotal">৳0</dd></div><div id="couponRow" hidden><dt>{{ T('কুপন', 'Coupon') }} <span id="couponName"></span></dt><dd id="summaryCoupon"></dd></div><div><dt>{{ T('ডেলিভারি', 'Delivery') }}</dt><dd id="summaryDelivery"></dd></div><div class="part" hidden><dt id="partZone"></dt><dd id="summaryZone"></dd></div><div class="part" id="weightRow" hidden><dt>{{ T('বাড়তি ওজন', 'Extra weight') }}</dt><dd id="summaryWeight"></dd></div><div class="part" id="codRow" hidden><dt>{{ T('ক্যাশ অন ডেলিভারি চার্জ', 'Cash on delivery charge') }} ({{ cod_percent }}%)</dt><dd id="summaryCod"></dd></div><div class="grand" id="totalRow"><dt>{{ T('মোট', 'Total') }}</dt><dd id="summaryTotal">৳0</dd></div></dl>
       <p class="hint" id="summarySavings" hidden></p>
       <button type="submit" class="btn wide" id="placeOrder">{{ T('অর্ডার কনফার্ম করুন', 'Place order') }}</button>
       <p class="hint">{{ T('পার্সেল হাতে পেয়ে পুরো টাকা ক্যাশে দেবেন। পাঠানোর আগে আমরা যোগাযোগ করে কনফার্ম করব।', 'Pay the full amount in cash when the parcel arrives. We will contact you to confirm before sending it.') }}</p>
@@ -69,30 +76,62 @@
   phone.addEventListener('blur', () => checkPhone(true));
   phone.addEventListener('input', () => checkPhone(false));
 
+  // A coupon counts only after the server has looked at it, and the server looks again when the order comes in.
+  let coupon = null;
+  async function applyCoupon() {
+    const code = $('#couponText').value.trim(), says = $('#couponSays'), tap = $('#couponApply');
+    coupon = null;
+    if (code) {
+      tap.disabled = true;
+      let answer = {};
+      try {
+        answer = await (await fetch('/coupon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, cart, phone: phone.value }) })).json();
+      } catch { answer.says = T('ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।', 'Please check your connection and try again.'); }
+      if (answer.code) coupon = answer;
+      says.textContent = coupon ? T('কুপন যোগ হয়েছে।', 'Coupon added.') : answer.says;
+      says.classList.toggle('good', Boolean(coupon));
+      tap.disabled = false;
+    }
+    says.hidden = !code;
+    refresh();
+  }
+  if ($('#couponBox')) {
+    $('#couponApply').addEventListener('click', applyCoupon);
+    $('#couponText').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } });
+  }
+
   function refresh() {
     const subtotal = cartTotal(), zone = form.elements.zone.value;
-    const fee = cart.length ? fees[zone] : undefined;
+    const fee = cart.length ? fees[zone] : undefined, chosen = fee !== undefined;  // a delivery can also be free
+    // Same as Coupon.off() in offers.py
+    const off = coupon && subtotal >= coupon.minimum ? Math.min(Math.floor(subtotal), coupon.percent ? Math.floor(subtotal * coupon.percent / 100) : coupon.taka) : 0;
     // Same sums as order_charges() in app.py
     const grams = cart.reduce((sum, i) => sum + (weights[`${typeOf(i)}_${i.id}|${i.name}`] || 0) * i.qty, 0);
     const weight = Math.max(0, Math.ceil(grams / 1000) - 1) * {{ weight_fee }};
-    const cod = fee ? Math.ceil((subtotal + fee + weight) * {{ cod_percent }} / 100) : 0;
-    const delivery = fee ? fee + weight + cod : 0;
+    const cod = chosen ? Math.ceil((subtotal - off + fee + weight) * {{ cod_percent }} / 100) : 0;
+    const delivery = chosen ? fee + weight + cod : 0, total = subtotal - off + delivery;
     const saved = cart.reduce((sum, i) => {
-      const was = i.name.includes(' – ') ? 0 : orig[`${typeOf(i)}_${i.id}`] || 0;  // sizes have their own price
+      const was = orig[`${typeOf(i)}_${i.id}|${i.name}`] || 0;
       return sum + Math.max(0, was - i.price) * i.qty;
-    }, 0);
+    }, off);
     $('#checkoutSummary').innerHTML = cart.length
       ? cart.map(i => `<p><span>${esc(lineName(i))} × ${esc(i.qty)}</span><b>${taka(i.price * i.qty)}</b></p>`).join('')
       : `<p>${T('কার্ট এখনো খালি।', 'Your cart is empty.')} <a href="/shop">${T('প্রোডাক্ট দেখুন', 'See products')}</a></p>`;
     $('#summarySubtotal').textContent = taka(subtotal);
-    $('#summaryDelivery').textContent = !cart.length ? '' : fee ? taka(delivery) : T('এলাকা বেছে নিন', 'Choose your area');
-    $('#summaryTotal').textContent = taka(subtotal + delivery);
-    $('#totalRow').hidden = !fee;  // a total without delivery would go up later
-    $$('.summary .part').forEach(el => { el.hidden = !fee; });
-    $('#partZone').textContent = fee ? $('b', $('[name=zone]:checked', form).closest('label')).textContent : '';
+    $('#summaryDelivery').textContent = !cart.length ? '' : chosen ? taka(delivery) : T('এলাকা বেছে নিন', 'Choose your area');
+    $('#couponRow').hidden = !off;
+    $('#couponName').textContent = off ? coupon.code : '';
+    $('#summaryCoupon').textContent = `−${taka(off)}`;
+    $('#couponInput').value = off ? coupon.code : '';
+    $('#seenInput').value = chosen ? total : '';
+    $('#summaryTotal').textContent = taka(total);
+    $('#totalRow').hidden = !chosen;  // a total without delivery would go up later
+    $$('.summary .part').forEach(el => { el.hidden = !chosen; });
+    $('#partZone').textContent = chosen ? $('b', $('[name=zone]:checked', form).closest('label')).textContent : '';
     $('#summaryZone').textContent = taka(fee || 0);
-    $('#weightRow').hidden = !fee || !weight;
+    $('#weightRow').hidden = !weight || !chosen;
     $('#summaryWeight').textContent = taka(weight);
+    $('#codRow').hidden = !cod;
     $('#summaryCod').textContent = taka(cod);
     $('#summarySavings').hidden = !saved;
     $('#summarySavings').textContent = saved ? T(`${taka(saved)} কম লাগছে।`, `You save ${taka(saved)}.`) : '';
@@ -102,7 +141,7 @@
     form.elements.city.required = needCity;
     if (zone === 'dhaka') form.elements.city.value = '';
     button.disabled = !cart.length;
-    button.textContent = fee ? `${buttonText} · ${taka(subtotal + delivery)}` : buttonText;
+    button.textContent = chosen ? `${buttonText} · ${taka(total)}` : buttonText;
     form.hidden = !cart.length;
     $('#nothingYet').hidden = Boolean(cart.length);
     $('#cartDataInput').value = JSON.stringify(cart);
@@ -160,6 +199,7 @@
   });
   addEventListener('pageshow', () => { sent = false; button.textContent = buttonText; refresh(); });
   refresh();
+  if ($('#couponText')?.value) applyCoupon();
 })();
 </script>
 {% endblock %}

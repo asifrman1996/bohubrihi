@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, make_response, g, abort, has_request_context
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, make_response, g, abort, has_app_context, has_request_context
 from flask_sqlalchemy import SQLAlchemy
 from flask_caching import Cache
 from sqlalchemy.orm import selectinload
@@ -11,8 +11,11 @@ from html import escape
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
+import admin
 import insights
+import offers
 import product_text
+import slack_status
 import ready
 import seo
 import site_text
@@ -91,10 +94,38 @@ def _asset_version():
 
 ASSET_VERSION = _asset_version()
 
-# Delivery charges in taka. Checkout and every page that mentions them read these.
-DELIVERY_FEES = {'dhaka': 70, 'sub-urban': 110, 'outside': 130}
-WEIGHT_FEE_PER_KG = 20     # for each kg, or part of one, after the first
-COD_PERCENT = 1            # of everything the courier collects, rounded up
+# Charges until the admin sets others (Admin > Website > Delivery charges). In taka, except the last.
+CHARGES = {'fee_dhaka': 70, 'fee_sub-urban': 110, 'fee_outside': 130,
+           'fee_kg': 20,        # for each kg, or part of one, after the first
+           'cod_percent': 1}    # of everything the courier collects, rounded up
+
+
+def charge(key):
+    try:
+        value = float(get_setting(key, ''))
+    except ValueError:
+        return CHARGES[key]
+    return int(value) if value == int(value) else value
+
+
+def delivery_fees():
+    return {area: charge(f'fee_{area}') for area in ('dhaka', 'sub-urban', 'outside')}
+
+
+def json_setting(key, default):
+    """A setting that holds a list or a dict. Read once for each visit."""
+    parsed = g.setdefault('json_settings', {})
+    if key not in parsed:
+        try:
+            parsed[key] = json.loads(get_setting(key) or 'null')
+        except ValueError:
+            parsed[key] = None
+    return default if parsed[key] is None else parsed[key]
+
+
+# What the admin wrote about products: storefront.py asks for it.
+storefront.own = lambda: json_setting('product_own', {}) if has_app_context() else {}
+storefront.renamed = lambda: json_setting('product_renamed', {}) if has_app_context() else {}
 
 
 def visitor_lang():
@@ -114,7 +145,7 @@ def T(bn, en):
 
 def _page_key(params):
     lang = visitor_lang()
-    return '|'.join(['page', lang, request.script_root, request.path] + [request.args.get(p, '') for p in params]), lang
+    return '|'.join(['page', offers.stamp(), lang, request.script_root, request.path] + [request.args.get(p, '') for p in params]), lang
 
 
 copies = ready.Ready(app, cache, _page_key)
@@ -125,7 +156,7 @@ cached_page = copies.page
 def show_admin_changes(response):
     """Whatever the admin saved is on the site at once. Orders don't change any page."""
     if (request.method == 'POST' and response.status_code < 400 and session.get('admin_logged_in')
-            and request.path.startswith('/admin/') and not request.path.startswith(('/admin/orders', '/admin/log'))):
+            and request.path.startswith('/admin/') and not request.path.startswith(('/admin/orders', '/admin/log', '/admin/upload'))):
         copies.clear()
     return response
 
@@ -183,12 +214,17 @@ def inject_language():
     return dict(lang=lang, T=T,
                 local=lambda text: site_text.local(text, lang),
                 show_name=lambda name: storefront.show_name(name, lang),
-                cat_name=lambda cat: T(storefront.CATEGORY_BN.get(cat.slug, cat.name), cat.name))
+                cat_name=lambda cat: T(category_bn(cat), cat.name))
+
+
+def category_bn(cat):
+    """The Bangla name typed in the admin, else the built-in one."""
+    return json_setting('category_bn', {}).get(cat.slug) or storefront.CATEGORY_BN.get(cat.slug, cat.name)
 
 
 @app.context_processor
 def inject_storefront():
-    return dict(storefront=storefront, delivery_fees=DELIVERY_FEES, weight_fee=WEIGHT_FEE_PER_KG, cod_percent=COD_PERCENT)
+    return dict(storefront=storefront, customer_posts=customer_posts, delivery_fees=delivery_fees(), weight_fee=charge('fee_kg'), cod_percent=charge('cod_percent'))
 
 
 @app.context_processor
@@ -261,13 +297,13 @@ product_ingredients = db.Table('product_ingredients',
 )
 
 
-class Product(db.Model):
+class Product(offers.Priced, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(200), nullable=False)
     short_description = db.Column(db.Text, default='')
     description = db.Column(db.Text, default='')
-    price = db.Column(db.Float, nullable=False)
-    original_price = db.Column(db.Float, nullable=True)
+    full_price = db.Column('price', db.Float, nullable=False)          # price is this one, or less during a sale
+    old_price = db.Column('original_price', db.Float, nullable=True)
     image = db.Column(db.String(300), default='')
     category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False)
     in_stock = db.Column(db.Boolean, default=True)
@@ -296,12 +332,12 @@ class Review(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
-class Bundle(db.Model):
+class Bundle(offers.PricedSet, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(200), nullable=False)
     description = db.Column(db.Text, default='')
-    price = db.Column(db.Float, nullable=False)
-    original_price = db.Column(db.Float, nullable=False, default=0)
+    full_price = db.Column('price', db.Float, nullable=False)
+    old_price = db.Column('original_price', db.Float, nullable=False, default=0)
     image = db.Column(db.String(300), default='')
     in_stock = db.Column(db.Boolean, default=True)
     featured = db.Column(db.Boolean, default=False)
@@ -335,10 +371,22 @@ class Order(db.Model):
     notes = db.Column(db.Text, default='')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    coupon = db.Column(db.String(40), default='')
+    discount = db.Column(db.Float, default=0)      # already taken off the total
 
     @property
     def items(self):
         return json.loads(self.items_json)
+
+    @property
+    def goods(self):
+        """The products alone, before the discount."""
+        return sum(i['price'] * i['qty'] for i in self.items)
+
+    @property
+    def charges(self):
+        """Delivery, weight and cash on delivery."""
+        return self.total - self.goods + (self.discount or 0)
 
 
 class User(db.Model):
@@ -415,13 +463,13 @@ class ProductFAQ(db.Model):
     sort_order = db.Column(db.Integer, default=0)
 
 
-class ProductVariant(db.Model):
+class ProductVariant(offers.Priced, db.Model):
     __tablename__ = 'product_variants'
     id             = db.Column(db.Integer, primary_key=True)
     product_id     = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
     label          = db.Column(db.String(100), nullable=False)
-    price          = db.Column(db.Float, nullable=False)
-    original_price = db.Column(db.Float, nullable=True)
+    full_price     = db.Column('price', db.Float, nullable=False)
+    old_price      = db.Column('original_price', db.Float, nullable=True)
     in_stock       = db.Column(db.Boolean, default=True)
     sort_order     = db.Column(db.Integer, default=0)
 
@@ -485,6 +533,7 @@ def notify_slack_order(order, items):
             f"Product list:\n"
             + "\n".join(lines) +
             f"\n\nTotal Products: {total_qty} pcs"
+            + (f"\n\nCoupon: {order.coupon} (-{order.discount:.0f}tk, already taken off)" if order.discount else "")
             + (f"\n\nNote from customer: {safe(order.notes)}" if order.notes else "")
         )
     except Exception as e:
@@ -537,6 +586,7 @@ def send_order_confirmation_email(order, items):
               </thead>
               <tbody>{rows}</tbody>
               <tfoot>
+                {f"<tr><td colspan='2' style='padding:8px 12px; text-align:right;'>Coupon {escape(order.coupon)}</td><td style='padding:8px 12px; text-align:right;'>-৳{order.discount:.0f}</td></tr>" if order.discount else ''}
                 <tr>
                   <td colspan="2" style="padding:10px 12px; text-align:right; font-weight:700;">Amount Due (COD)</td>
                   <td style="padding:10px 12px; text-align:right; font-weight:700; color:#134e4a;">৳{order.total:.0f}</td>
@@ -779,18 +829,6 @@ def admin_required(f):
     return decorated
 
 
-SETTING_KEYS = [
-    'announcement_text', 'announcement_active',
-    'hero_headline', 'hero_subheadline', 'hero_button_text',
-    'hero_button_link', 'hero_image_url',
-    'hero_headline_2', 'hero_subheadline_2', 'hero_button_text_2',
-    'hero_button_link_2', 'hero_image_url_2',
-    'hero_headline_3', 'hero_subheadline_3', 'hero_button_text_3',
-    'hero_button_link_3', 'hero_image_url_3',
-    'social_facebook', 'social_instagram', 'social_tiktok', 'social_youtube',
-    'clarity_id', 'google_verification',
-]
-
 PAGE_SLUGS = [
     ('faq',      'FAQ'),
     ('shipping', 'Shipping Policy'),
@@ -902,14 +940,11 @@ def _with_bundle_items(query):
 @app.route('/')
 @cached_page()
 def index():
-    featured = _with_card_data(Product.query).filter_by(featured=True, in_stock=True).all()
-    picks = [storefront.key(n) for n in storefront.HOME_PICKS]
-    featured.sort(key=lambda p: picks.index(storefront.key(p.name)) if storefront.key(p.name) in picks else len(picks))
+    products = _with_card_data(Product.query).filter_by(in_stock=True).all()
+    featured = best_sellers(products)
     bundles = _with_bundle_items(Bundle.query).filter_by(featured=True, in_stock=True).order_by(Bundle.id).all()
     testimonials = Testimonial.query.filter_by(active=True).order_by(Testimonial.created_at.desc()).all()
-    by_key = {storefront.key(p.name): p for p in Product.query.filter_by(in_stock=True).all() if p.image}
-    hero = {group: [by_key[storefront.key(n)] for n in names if storefront.key(n) in by_key][:3]
-            for group, names in storefront.HERO_PICKS.items()}
+    hero = top_products(products)
     return render_template('store/index.html',
                            featured=featured[:8], hero=hero,
                            featured_bundles=bundles,
@@ -939,8 +974,42 @@ def shop():
 
 def _popular(products):
     picks = [storefront.key(n) for n in storefront.HOME_PICKS]
+    if json_setting('home_picks', None) is not None:
+        return [p for p in best_sellers(products) if p.image]
     return sorted((p for p in products if storefront.key(p.name) in picks and p.image),
                   key=lambda p: picks.index(storefront.key(p.name)))
+
+
+def best_sellers(products):
+    """The home page's best sellers, in the order chosen in the admin."""
+    chosen = json_setting('home_picks', None)
+    if chosen is not None:
+        by_id = {p.id: p for p in products}
+        return [by_id[i] for i in chosen if i in by_id]
+    picks = [storefront.key(n) for n in storefront.HOME_PICKS]
+    return sorted((p for p in products if p.featured),
+                  key=lambda p: picks.index(storefront.key(p.name)) if storefront.key(p.name) in picks else len(picks))
+
+
+def top_products(products):
+    """Three products beside the question at the top of the home page, for each of its tabs."""
+    chosen = json_setting('hero_picks', {})
+    by_key = {storefront.key(p.name): p for p in products if p.image}
+    by_id = {p.id: p for p in by_key.values()}
+    return {group: ([by_id[i] for i in chosen[group] if i in by_id] if group in chosen
+                    else [by_key[storefront.key(n)] for n in names if storefront.key(n) in by_key])[:3]
+            for group, names in storefront.HERO_PICKS.items()}
+
+
+def customer_posts(everything=False):
+    """{'reviews': [...], 'parcels': [...]}: pictures customers sent, in the order set in the admin."""
+    posts = json_setting('customer_posts', storefront.CUSTOMER_POSTS)
+    return posts if everything else {kind: [p for p in posts.get(kind, []) if not p.get('off')] for kind in ('reviews', 'parcels')}
+
+
+@app.template_global()
+def post_picture(image):
+    return image if image.startswith('http') else url_for('static', filename='img/customers/' + image)
 
 
 @app.route('/sets')
@@ -955,7 +1024,7 @@ def sets():
 
 @app.route('/search.json')
 def search_index():
-    return jsonify(copies.data('search_index', _search_index))
+    return jsonify(copies.data('search_index' + offers.stamp(), _search_index))
 
 
 def _search_index():
@@ -1045,7 +1114,7 @@ def product_detail(pid):
     if visitor_lang() == 'en':
         about = product_text.in_english(product.name, about, product_text.description)
         parts = product_text.in_english(product.name, parts, product_text.ingredients)
-    return render_template('store/product.html', quotes=quotes[:3], posts=storefront.posts_about(product.name), product=product, variants=variants,
+    return render_template('store/product.html', quotes=quotes[:3], posts=storefront.posts_about(product.name, customer_posts()['reviews']), product=product, variants=variants,
                            about=about, parts=parts,
                            product_images=product_images, related=related,
                            reviews=reviews, avg_rating=avg_rating, faqs=faqs)
@@ -1141,7 +1210,7 @@ def cart_weights():
     """Grams for everything that can be in a cart, by 'type_id|name'. Checkout.html uses the same table."""
     weights, regular = {}, {}
     for p in Product.query.options(selectinload(Product.variants)).all():
-        same_price = next((v.label for v in p.variants if v.price == p.price), None)
+        same_price = next((v.label for v in p.variants if v.full_price == p.full_price), None)
         regular[p.id] = weights[f'product_{p.id}|{p.name}'] = _grams(same_price or p.weight)
         for v in p.variants:
             weights[f'product_{p.id}|{p.name} – {v.label.strip()}'] = _grams(v.label)
@@ -1150,14 +1219,15 @@ def cart_weights():
     return weights
 
 
-def order_charges(items, zone):
+def order_charges(items, zone, discount=0):
     """Delivery, weight and cash-on-delivery charges. checkout.html shows the same sums."""
-    subtotal = sum(i['price'] * i['qty'] for i in items)
+    subtotal = sum(i['price'] * i['qty'] for i in items) - discount
     weights = cart_weights()
     grams = sum(weights.get(f"{i['type']}_{i['id']}|{i['name']}", 0) * i['qty'] for i in items)
-    delivery = DELIVERY_FEES.get(zone, DELIVERY_FEES['outside'])
-    weight = max(0, math.ceil(grams / 1000) - 1) * WEIGHT_FEE_PER_KG
-    cod = math.ceil((subtotal + delivery + weight) * COD_PERCENT / 100)
+    fees = delivery_fees()
+    delivery = fees.get(zone, fees['outside'])
+    weight = max(0, math.ceil(grams / 1000) - 1) * charge('fee_kg')
+    cod = math.ceil((subtotal + delivery + weight) * charge('cod_percent') / 100)
     return delivery + weight + cod
 
 
@@ -1169,24 +1239,24 @@ def clean_phone(raw):
 
 
 def _checkout_numbers():
-    """What the checkout page needs to add up the total: old prices and weights."""
-    orig_prices = {}
-    for p in Product.query.with_entities(Product.id, Product.price, Product.original_price).all():
-        if p.original_price and p.original_price > p.price:
-            orig_prices[f'product_{p.id}'] = p.original_price
-    for b in Bundle.query.with_entities(Bundle.id, Bundle.price, Bundle.original_price).all():
-        if b.original_price and b.original_price > b.price:
-            orig_prices[f'bundle_{b.id}'] = b.original_price
-    return orig_prices, cart_weights()
+    """What the checkout page needs to add up the total: old prices and weights, by 'type_id|name'."""
+    prices = {}
+    for p in Product.query.options(selectinload(Product.variants)).all():
+        prices[f'product_{p.id}|{p.name}'] = p
+        for v in p.variants:
+            prices[f'product_{p.id}|{p.name} – {v.label.strip()}'] = v
+    for b in _with_bundle_items(Bundle.query).all():
+        prices[f'bundle_{b.id}|{b.name}'] = b
+    return {key: x.original_price for key, x in prices.items() if (x.original_price or 0) > x.price}, cart_weights()
 
 
 def render_checkout(updated_cart=None):
     # Only for showing the total; the order itself is always priced from the database.
-    orig_prices, weights = copies.data('checkout_numbers', _checkout_numbers) if updated_cart is None else _checkout_numbers()
+    orig_prices, weights = copies.data('checkout_numbers' + offers.stamp(), _checkout_numbers) if updated_cart is None else _checkout_numbers()
     for item in updated_cart or []:
         item['bn'] = storefront.bn_name(item['name'].partition(' – ')[0])
     return render_template('store/checkout.html', orig_prices=orig_prices, updated_cart=updated_cart,
-                           weights=weights)
+                           weights=weights, has_coupon=deals.any_coupon())
 
 
 _ordering = threading.Lock()
@@ -1217,12 +1287,17 @@ def checkout():
             return request.form.get(field, '').strip()[:longest]
         name, address = typed('name', 200), typed('address', 1000)
         city = typed('city', 100) or ('Dhaka' if zone == 'dhaka' else '')
-        if not name or not address or not city or zone not in DELIVERY_FEES:
+        if not name or not address or not city or zone not in delivery_fees():
             flash(T('নাম, এলাকা আর পুরো ঠিকানা দিন।', 'Please give your name, area and full address.'), 'error')
             return render_checkout()
+        coupon, problem = None, ''
+        if request.form.get('coupon'):
+            coupon, problem = deals.look_up(request.form['coupon'], subtotal)
+        discount = coupon.off(subtotal) if coupon else 0
+        total = subtotal - discount + order_charges(items, zone, discount)
         order = Order(customer_name=name, customer_email=typed('email', 200), customer_phone=phone,
                       address=address, city=city, items_json=json.dumps(items),
-                      total=subtotal + order_charges(items, zone), notes=typed('notes', 2000),
+                      total=total, notes=typed('notes', 2000), coupon=coupon.code if coupon else '', discount=discount,
                       user_id=session.get('user_id'))
         with _ordering:
             # A second tap on the button sends the same order again. It gets the first one back.
@@ -1231,8 +1306,20 @@ def checkout():
                                        Order.status != 'cancelled',
                                        Order.created_at > datetime.utcnow() - timedelta(minutes=10)).first()
             if not first:
-                db.session.add(order)
-                db.session.commit()
+                if coupon:
+                    problem = deals.used_up(coupon, phone)
+                try:
+                    higher = total > float(request.form.get('seen') or total) + 1  # the charges or the coupon changed meanwhile
+                except ValueError:
+                    higher = False
+                if not problem and not higher:
+                    db.session.add(order)
+                    db.session.commit()
+        if not first and (problem or higher):
+            # Never charge an amount the customer has not seen.
+            flash(problem and problem + T(' মোট টাকা দেখে আবার অর্ডার করুন।', ' Please check the total and order again.')
+                  or T('চার্জ বদলেছে। মোট টাকা দেখে আবার অর্ডার করুন।', 'The charges have changed. Please check the total and order again.'), 'error')
+            return render_checkout()
         if first:
             order = first
         else:
@@ -1305,7 +1392,7 @@ def sitemap():
 @app.route('/products.xml')
 def product_feed():
     """The product list for Google Merchant Center and a Facebook catalogue. They read it by themselves every day."""
-    response = make_response(copies.data('product_feed', _product_feed))
+    response = make_response(copies.data('product_feed' + offers.stamp(), _product_feed))
     response.mimetype = 'application/xml'
     return response
 
@@ -1338,7 +1425,7 @@ def _sitemap():
 @app.route('/llms.txt')
 def llms_txt():
     """The shop in short for AI assistants (llmstxt.org)."""
-    response = make_response(copies.data('llms_txt', _llms_txt))
+    response = make_response(copies.data('llms_txt' + offers.stamp(), _llms_txt))
     response.mimetype = 'text/plain'
     return response
 
@@ -1376,10 +1463,12 @@ def robots():
 
 @app.errorhandler(404)
 def not_found(error):
-    if request.path.startswith(('/static/', '/admin')):
+    if request.path.startswith('/static/'):
         return error
+    if request.path.startswith('/admin'):
+        return (render_template('admin/missing.html'), 404) if session.get('admin_logged_in') else redirect(url_for('admin_login'))
     # Robots ask for many addresses that don't exist, so this page is kept ready too.
-    key = f'404|{visitor_lang()}|{request.script_root}'
+    key = f'404|{offers.stamp()}|{visitor_lang()}|{request.script_root}'
     page = cache.get(key)
     if page is None:
         products = _with_card_data(Product.query).filter_by(in_stock=True).all()
@@ -1498,7 +1587,7 @@ def admin_login():
             error = f'Admin login is off until ADMIN_PASSWORD ({MIN_ADMIN_PASSWORD_LENGTH}+ characters) is set on the server.'
         else:
             too_many('admin login', 10, 15)
-            error = 'Wrong password. Try again.'
+            error = 'Wrong password. Capital and small letters matter. If you forgot it, ask the owner of the website.'
     return render_template('admin/login.html', error=error)
 
 
@@ -1506,761 +1595,6 @@ def admin_login():
 def admin_logout():
     session.pop('admin_logged_in', None)
     return redirect(url_for('admin_login'))
-
-
-@app.route('/admin')
-@admin_required
-def admin_dashboard():
-    total_products = Product.query.count()
-    total_orders   = Order.query.filter(Order.status != 'cancelled').count()
-    pending_orders = Order.query.filter_by(status='pending').count()
-    revenue        = db.session.query(db.func.sum(Order.total)) \
-                                .filter(Order.status.in_(['confirmed', 'shipped', 'delivered'])) \
-                                .scalar() or 0
-    status_filter  = request.args.get('status', '')
-    q = Order.query.filter_by(status=status_filter) if status_filter else Order.query
-    orders = q.order_by(Order.created_at.desc()).limit(15).all()
-    status_counts = {s: Order.query.filter_by(status=s).count()
-                     for s in ('pending', 'confirmed', 'shipped', 'delivered', 'cancelled')}
-    return render_template('admin/dashboard.html',
-                           total_products=total_products,
-                           total_orders=total_orders,
-                           pending_orders=pending_orders,
-                           revenue=revenue,
-                           orders=orders,
-                           status_filter=status_filter,
-                           status_counts=status_counts)
-
-
-@app.route('/admin/products')
-@admin_required
-def admin_products():
-    categories = Category.query.order_by(Category.sort_order).all()
-    cat_id = request.args.get('cat', type=int)
-    if cat_id:
-        products = Product.query.filter_by(category_id=cat_id).order_by(Product.name).all()
-    else:
-        products = Product.query.order_by(Product.category_id, Product.name).all()
-    return render_template('admin/products.html', products=products, categories=categories, cat_id=cat_id)
-
-
-@app.route('/admin/products/add', methods=['GET', 'POST'])
-@admin_required
-def admin_add_product():
-    categories = Category.query.order_by(Category.sort_order).all()
-    all_ingredients = Ingredient.query.order_by(Ingredient.name).all()
-    if request.method == 'POST':
-        image_filename = save_uploaded_image(request.files.get('image'))
-        orig = request.form.get('original_price', '').strip()
-        product = Product(
-            name=request.form['name'],
-            short_description=request.form.get('short_description', ''),
-            description=request.form.get('description', ''),
-            price=float(request.form['price']),
-            original_price=float(orig) if orig else None,
-            image=image_filename,
-            category_id=int(request.form['category_id']),
-            in_stock=bool(request.form.get('in_stock')),
-            featured=bool(request.form.get('featured')),
-            ingredients=request.form.get('ingredients', ''),
-            weight=request.form.get('weight', ''),
-        )
-        db.session.add(product)
-        db.session.flush()
-        ingredient_ids = request.form.getlist('ingredient_ids')
-        if ingredient_ids:
-            product.linked_ingredients = Ingredient.query.filter(
-                Ingredient.id.in_([int(i) for i in ingredient_ids])
-            ).all()
-        db.session.commit()
-        cache.clear()
-        flash(f'"{product.name}" added successfully!', 'success')
-        return redirect(url_for('admin_products'))
-    return render_template('admin/product_form.html', product=None, categories=categories,
-                           all_ingredients=all_ingredients, faqs=[])
-
-
-@app.route('/admin/products/edit/<int:pid>', methods=['GET', 'POST'])
-@admin_required
-def admin_edit_product(pid):
-    product = Product.query.get_or_404(pid)
-    categories = Category.query.order_by(Category.sort_order).all()
-    all_ingredients = Ingredient.query.order_by(Ingredient.name).all()
-    if request.method == 'POST':
-        f = request.files.get('image')
-        if f and f.filename:
-            new_image = save_uploaded_image(f)
-            if new_image:
-                delete_uploaded_image(product.image)
-                product.image = new_image
-        orig = request.form.get('original_price', '').strip()
-        product.name = request.form['name']
-        product.short_description = request.form.get('short_description', '')
-        product.description = request.form.get('description', '')
-        product.price = float(request.form['price'])
-        product.original_price = float(orig) if orig else None
-        product.category_id = int(request.form['category_id'])
-        product.in_stock = bool(request.form.get('in_stock'))
-        product.featured = bool(request.form.get('featured'))
-        product.ingredients = request.form.get('ingredients', '')
-        product.weight = request.form.get('weight', '')
-        ingredient_ids = request.form.getlist('ingredient_ids')
-        product.linked_ingredients = Ingredient.query.filter(
-            Ingredient.id.in_([int(i) for i in ingredient_ids])
-        ).all() if ingredient_ids else []
-        db.session.commit()
-        cache.clear()
-        flash(f'"{product.name}" updated successfully!', 'success')
-        return redirect(url_for('admin_products'))
-    faqs = ProductFAQ.query.filter_by(product_id=pid).order_by(ProductFAQ.sort_order).all()
-    return render_template('admin/product_form.html', product=product, categories=categories,
-                           all_ingredients=all_ingredients, faqs=faqs)
-
-
-@app.route('/admin/products/delete/<int:pid>', methods=['POST'])
-@admin_required
-def admin_delete_product(pid):
-    product = Product.query.get_or_404(pid)
-    used = Bundle.query.join(BundleItem).filter(BundleItem.product_id == pid).first()
-    if used:
-        flash(f'"{product.name}" is part of the set "{used.name}". Take it out of the set first, or untick "in stock" to hide it.', 'error')
-        return redirect(url_for('admin_products'))
-    Review.query.filter_by(product_id=pid).delete()
-    ProductFAQ.query.filter_by(product_id=pid).delete()
-    delete_uploaded_image(product.image)
-    for img in product.images:
-        delete_uploaded_image(img.image_url)
-    name = product.name
-    db.session.delete(product)
-    db.session.commit()
-    cache.clear()
-    flash(f'"{name}" deleted.', 'success')
-    return redirect(url_for('admin_products'))
-
-
-@app.route('/admin/orders')
-@admin_required
-def admin_orders():
-    status = request.args.get('status', '')
-    query = Order.query
-    if status:
-        query = query.filter_by(status=status)
-    orders = query.order_by(Order.created_at.desc()).all()
-    return render_template('admin/orders.html', orders=orders, status=status)
-
-
-@app.route('/admin/orders/<int:oid>')
-@admin_required
-def admin_order_detail(oid):
-    order = Order.query.get_or_404(oid)
-    items_subtotal = sum(item['price'] * item['qty'] for item in order.items)
-    delivery_fee = order.total - items_subtotal
-    return render_template('admin/order_detail.html', order=order,
-                           items_subtotal=items_subtotal, delivery_fee=delivery_fee)
-
-
-@app.route('/admin/orders/<int:oid>/edit', methods=['GET', 'POST'])
-@admin_required
-def admin_edit_order(oid):
-    order = Order.query.get_or_404(oid)
-    all_products = Product.query.filter_by(in_stock=True).order_by(Product.name).all()
-    all_bundles = Bundle.query.filter_by(in_stock=True).order_by(Bundle.name).all()
-    if request.method == 'POST':
-        items_json = request.form.get('items_json', '[]')
-        try:
-            items = json.loads(items_json)
-            if not items:
-                flash('Order must have at least one item.', 'error')
-                return redirect(url_for('admin_edit_order', oid=oid))
-            order.items_json = items_json
-            order.total = sum(i['price'] * i['qty'] for i in items) + float(request.form.get('delivery_fee', 0))
-            order.customer_name = request.form.get('customer_name', order.customer_name)
-            order.customer_phone = request.form.get('customer_phone', order.customer_phone)
-            order.customer_email = request.form.get('customer_email', order.customer_email)
-            order.address = request.form.get('address', order.address)
-            order.city = request.form.get('city', order.city)
-            order.notes = request.form.get('notes', order.notes)
-            db.session.commit()
-            flash('Order updated.', 'success')
-            return redirect(url_for('admin_order_detail', oid=oid))
-        except Exception as e:
-            flash(f'Error updating order: {e}', 'error')
-    items_subtotal = sum(i['price'] * i['qty'] for i in order.items)
-    delivery_fee = order.total - items_subtotal
-    product_options = [{'id': p.id, 'name': p.name, 'price': p.price, 'image': p.image, 'type': 'product'}
-                       for p in all_products]
-    bundle_options = [{'id': b.id, 'name': b.name, 'price': b.price, 'image': b.image, 'type': 'bundle'}
-                      for b in all_bundles]
-    return render_template('admin/order_edit.html', order=order,
-                           items_subtotal=items_subtotal, delivery_fee=delivery_fee,
-                           all_products=all_products, all_bundles=all_bundles,
-                           product_options=product_options, bundle_options=bundle_options)
-
-
-@app.route('/admin/orders/<int:oid>/status', methods=['POST'])
-@admin_required
-def admin_update_order_status(oid):
-    order = Order.query.get_or_404(oid)
-    order.status = request.form['status']
-    db.session.commit()
-    flash('Order status updated.', 'success')
-    return redirect(request.referrer or url_for('admin_order_detail', oid=oid))
-
-
-@app.route('/admin/orders/<int:oid>/delete', methods=['POST'])
-@admin_required
-def admin_delete_order(oid):
-    order = Order.query.get_or_404(oid)
-    db.session.delete(order)
-    db.session.commit()
-    flash(f'Order #{oid} deleted.', 'success')
-    return redirect(url_for('admin_orders'))
-
-
-@app.route('/admin/reviews')
-@admin_required
-def admin_reviews():
-    reviews = Review.query.order_by(Review.created_at.desc()).all()
-    return render_template('admin/reviews.html', reviews=reviews)
-
-
-@app.route('/admin/reviews/<int:rid>/approve', methods=['POST'])
-@admin_required
-def admin_approve_review(rid):
-    review = Review.query.get_or_404(rid)
-    review.approved = not review.approved
-    db.session.commit()
-    flash('Review ' + ('approved.' if review.approved else 'hidden.'), 'success')
-    return redirect(url_for('admin_reviews'))
-
-
-@app.route('/admin/reviews/<int:rid>/delete', methods=['POST'])
-@admin_required
-def admin_delete_review(rid):
-    review = Review.query.get_or_404(rid)
-    db.session.delete(review)
-    db.session.commit()
-    flash('Review deleted.', 'success')
-    return redirect(url_for('admin_reviews'))
-
-
-@app.route('/admin/categories')
-@admin_required
-def admin_categories():
-    categories = Category.query.order_by(Category.sort_order).all()
-    return render_template('admin/categories.html', categories=categories)
-
-
-@app.route('/admin/categories/add', methods=['POST'])
-@admin_required
-def admin_add_category():
-    name = request.form['name'].strip()
-    icon = request.form.get('icon', '🌿').strip()
-    slug = name.lower().replace(' ', '-').replace('&', 'and')
-    if not Category.query.filter_by(slug=slug).first():
-        cat = Category(name=name, slug=slug, icon=icon,
-                       sort_order=Category.query.count() + 1)
-        db.session.add(cat)
-        db.session.commit()
-        cache.clear()
-        flash(f'Category "{name}" added.', 'success')
-    else:
-        flash('Category already exists.', 'error')
-    return redirect(url_for('admin_categories'))
-
-
-@app.route('/admin/categories/delete/<int:cid>', methods=['POST'])
-@admin_required
-def admin_delete_category(cid):
-    cat = Category.query.get_or_404(cid)
-    if cat.products:
-        flash('Cannot delete: category has products.', 'error')
-    else:
-        db.session.delete(cat)
-        db.session.commit()
-        cache.clear()
-        flash(f'Category "{cat.name}" deleted.', 'success')
-    return redirect(url_for('admin_categories'))
-
-
-@app.route('/admin/bundles')
-@admin_required
-def admin_bundles():
-    bundles = Bundle.query.order_by(Bundle.created_at.desc()).all()
-    return render_template('admin/bundles.html', bundles=bundles)
-
-
-def _products_data():
-    products = Product.query.order_by(Product.name).all()
-    return [{
-        'id': p.id, 'name': p.name, 'price': p.price,
-        'image': p.image, 'category': p.category.name, 'weight': p.weight,
-    } for p in products]
-
-
-def _parse_bundle_items(raw_json):
-    try:
-        raw_items = json.loads(raw_json or '[]')
-    except (TypeError, ValueError):
-        raw_items = []
-    items = []
-    for entry in raw_items:
-        try:
-            pid = int(entry['product_id'])
-            qty = max(1, int(entry['qty']))
-        except (KeyError, TypeError, ValueError):
-            continue
-        product = Product.query.get(pid)
-        if product:
-            items.append((product, qty))
-    return items
-
-
-@app.route('/admin/bundles/add', methods=['GET', 'POST'])
-@admin_required
-def admin_add_bundle():
-    if request.method == 'POST':
-        items = _parse_bundle_items(request.form.get('items_json'))
-        if not items:
-            flash('Select at least one product for the bundle.', 'error')
-            return render_template('admin/bundle_form.html', bundle=None,
-                                   products=_products_data(), selected_items=[])
-        image_filename = save_uploaded_image(request.files.get('image'))
-        original_price = sum(p.price * qty for p, qty in items)
-        bundle = Bundle(
-            name=request.form['name'],
-            description=request.form.get('description', ''),
-            price=float(request.form['price']),
-            original_price=original_price,
-            image=image_filename,
-            in_stock=bool(request.form.get('in_stock')),
-            featured=bool(request.form.get('featured')),
-            is_deal=bool(request.form.get('is_deal')),
-        )
-        db.session.add(bundle)
-        db.session.flush()
-        for product, qty in items:
-            db.session.add(BundleItem(bundle_id=bundle.id, product_id=product.id, quantity=qty))
-        db.session.commit()
-        cache.clear()
-        flash(f'Bundle "{bundle.name}" created successfully!', 'success')
-        return redirect(url_for('admin_bundles'))
-    return render_template('admin/bundle_form.html', bundle=None,
-                           products=_products_data(), selected_items=[])
-
-
-@app.route('/admin/bundles/edit/<int:bid>', methods=['GET', 'POST'])
-@admin_required
-def admin_edit_bundle(bid):
-    bundle = Bundle.query.get_or_404(bid)
-    if request.method == 'POST':
-        items = _parse_bundle_items(request.form.get('items_json'))
-        if not items:
-            flash('Select at least one product for the bundle.', 'error')
-            selected_items = [{'product_id': bi.product_id, 'qty': bi.quantity} for bi in bundle.items]
-            return render_template('admin/bundle_form.html', bundle=bundle,
-                                   products=_products_data(), selected_items=selected_items)
-        f = request.files.get('image')
-        if f and f.filename:
-            new_image = save_uploaded_image(f)
-            if new_image:
-                delete_uploaded_image(bundle.image)
-                bundle.image = new_image
-        bundle.name = request.form['name']
-        bundle.description = request.form.get('description', '')
-        bundle.price = float(request.form['price'])
-        bundle.original_price = sum(p.price * qty for p, qty in items)
-        bundle.in_stock = bool(request.form.get('in_stock'))
-        bundle.featured = bool(request.form.get('featured'))
-        bundle.is_deal = bool(request.form.get('is_deal'))
-        BundleItem.query.filter_by(bundle_id=bundle.id).delete()
-        for product, qty in items:
-            db.session.add(BundleItem(bundle_id=bundle.id, product_id=product.id, quantity=qty))
-        db.session.commit()
-        cache.clear()
-        flash(f'Bundle "{bundle.name}" updated successfully!', 'success')
-        return redirect(url_for('admin_bundles'))
-    selected_items = [{'product_id': bi.product_id, 'qty': bi.quantity} for bi in bundle.items]
-    return render_template('admin/bundle_form.html', bundle=bundle,
-                           products=_products_data(), selected_items=selected_items)
-
-
-@app.route('/admin/bundles/delete/<int:bid>', methods=['POST'])
-@admin_required
-def admin_delete_bundle(bid):
-    bundle = Bundle.query.get_or_404(bid)
-    delete_uploaded_image(bundle.image)
-    name = bundle.name
-    db.session.delete(bundle)
-    db.session.commit()
-    cache.clear()
-    flash(f'Bundle "{name}" deleted.', 'success')
-    return redirect(url_for('admin_bundles'))
-
-
-@app.route('/admin/settings', methods=['GET', 'POST'])
-@admin_required
-def admin_settings():
-    if request.method == 'POST':
-        action = request.form.get('action')
-        if action == 'change_password':
-            new_pw = request.form.get('new_password', '').strip()
-            confirm_pw = request.form.get('confirm_password', '').strip()
-            if not check_admin_password(request.form.get('current_password', '')):
-                flash('Current password is wrong. Nothing was changed.', 'error')
-            elif len(new_pw) < MIN_ADMIN_PASSWORD_LENGTH:
-                flash(f'Password must be at least {MIN_ADMIN_PASSWORD_LENGTH} characters.', 'error')
-            elif new_pw != confirm_pw:
-                flash('Passwords do not match.', 'error')
-            else:
-                set_setting('admin_password_hash', generate_password_hash(new_pw))
-                set_setting('admin_password_env_hash', generate_password_hash(ADMIN_PASSWORD))
-                db.session.commit()
-                flash('Password updated. Use the new password next time you log in.', 'success')
-        elif action == 'upload_logo':
-            f = request.files.get('logo')
-            if f and f.filename:
-                url = save_uploaded_image(f)
-                if url:
-                    set_setting('logo_url', url)
-                    db.session.commit()
-                    cache.clear()
-                    flash('Logo updated successfully!', 'success')
-                else:
-                    flash('Upload failed. Check R2 storage is configured and the file is a valid image (PNG, JPG, WEBP).', 'error')
-            else:
-                flash('Please select an image file.', 'error')
-    total_products = Product.query.count()
-    total_orders = Order.query.count()
-    total_categories = Category.query.count()
-    db_label = 'PostgreSQL (Supabase)' if os.environ.get('DATABASE_URL') else 'SQLite (bohubrihi.db)'
-    logo_url = image_url(get_setting('logo_url'))
-    return render_template('admin/settings.html',
-                           min_password_length=MIN_ADMIN_PASSWORD_LENGTH,
-                           total_products=total_products,
-                           total_orders=total_orders,
-                           total_categories=total_categories,
-                           db_label=db_label,
-                           logo_url=logo_url)
-
-
-# ─── Site Settings: General ───────────────────────────────────────────────────
-
-@app.route('/admin/site-settings/general', methods=['GET', 'POST'])
-@admin_required
-def admin_site_settings_general():
-    if request.method == 'POST':
-        for key in SETTING_KEYS:
-            if key == 'announcement_active':
-                value = '1' if request.form.get(key) else '0'
-            elif key in ('hero_image_url', 'hero_image_url_2', 'hero_image_url_3'):
-                suffix = key[len('hero_image_url'):]
-                f = request.files.get('hero_image_file' + suffix)
-                if f and f.filename:
-                    uploaded = save_uploaded_image(f)
-                    value = uploaded if uploaded else request.form.get(key, '').strip()
-                else:
-                    value = request.form.get(key, '').strip()
-            else:
-                value = request.form.get(key, '').strip()
-            set_setting(key, value)
-        db.session.commit()
-        cache.clear()
-        flash('Site settings saved.', 'success')
-        return redirect(url_for('admin_site_settings_general'))
-    settings = {key: get_setting(key) for key in SETTING_KEYS}
-    return render_template('admin/site_settings_general.html', settings=settings)
-
-
-# ─── Testimonials ─────────────────────────────────────────────────────────────
-
-@app.route('/admin/testimonials')
-@admin_required
-def admin_testimonials():
-    items = Testimonial.query.order_by(Testimonial.created_at.desc()).all()
-    return render_template('admin/testimonials.html', items=items)
-
-
-@app.route('/admin/testimonials/add', methods=['GET', 'POST'])
-@admin_required
-def admin_add_testimonial():
-    if request.method == 'POST':
-        photo = save_uploaded_image(request.files.get('customer_photo'))
-        try:
-            rating = max(0, min(5, int(request.form.get('star_rating', 5))))
-        except ValueError:
-            rating = 5
-        t = Testimonial(
-            customer_name=request.form['customer_name'].strip(),
-            customer_photo=photo,
-            review_text=request.form.get('review_text', '').strip(),
-            star_rating=rating,
-            active=bool(request.form.get('active')),
-        )
-        db.session.add(t)
-        db.session.commit()
-        flash('Testimonial added.', 'success')
-        return redirect(url_for('admin_testimonials'))
-    return render_template('admin/testimonial_form.html', item=None)
-
-
-@app.route('/admin/testimonials/edit/<int:tid>', methods=['GET', 'POST'])
-@admin_required
-def admin_edit_testimonial(tid):
-    t = Testimonial.query.get_or_404(tid)
-    if request.method == 'POST':
-        f = request.files.get('customer_photo')
-        if f and f.filename:
-            new_photo = save_uploaded_image(f)
-            if new_photo:
-                delete_uploaded_image(t.customer_photo)
-                t.customer_photo = new_photo
-        try:
-            rating = max(0, min(5, int(request.form.get('star_rating', 5))))
-        except ValueError:
-            rating = 5
-        t.customer_name = request.form['customer_name'].strip()
-        t.review_text   = request.form.get('review_text', '').strip()
-        t.star_rating   = rating
-        t.active        = bool(request.form.get('active'))
-        db.session.commit()
-        flash('Testimonial updated.', 'success')
-        return redirect(url_for('admin_testimonials'))
-    return render_template('admin/testimonial_form.html', item=t)
-
-
-@app.route('/admin/testimonials/delete/<int:tid>', methods=['POST'])
-@admin_required
-def admin_delete_testimonial(tid):
-    t = Testimonial.query.get_or_404(tid)
-    delete_uploaded_image(t.customer_photo)
-    db.session.delete(t)
-    db.session.commit()
-    flash('Testimonial deleted.', 'success')
-    return redirect(url_for('admin_testimonials'))
-
-
-# ─── Before & After ───────────────────────────────────────────────────────────
-
-@app.route('/admin/before-after')
-@admin_required
-def admin_before_after():
-    items = BeforeAfter.query.order_by(BeforeAfter.created_at.desc()).all()
-    return render_template('admin/before_after.html', items=items)
-
-
-@app.route('/admin/before-after/add', methods=['GET', 'POST'])
-@admin_required
-def admin_add_before_after():
-    if request.method == 'POST':
-        before_img = save_uploaded_image(request.files.get('before_image'))
-        after_img  = save_uploaded_image(request.files.get('after_image'))
-        ba = BeforeAfter(
-            before_image=before_img,
-            after_image=after_img,
-            caption=request.form.get('caption', '').strip(),
-            active=bool(request.form.get('active')),
-        )
-        db.session.add(ba)
-        db.session.commit()
-        flash('Before & After entry added.', 'success')
-        return redirect(url_for('admin_before_after'))
-    return render_template('admin/before_after_form.html', item=None)
-
-
-@app.route('/admin/before-after/edit/<int:bid>', methods=['GET', 'POST'])
-@admin_required
-def admin_edit_before_after(bid):
-    ba = BeforeAfter.query.get_or_404(bid)
-    if request.method == 'POST':
-        f_b = request.files.get('before_image')
-        if f_b and f_b.filename:
-            new_img = save_uploaded_image(f_b)
-            if new_img:
-                delete_uploaded_image(ba.before_image)
-                ba.before_image = new_img
-        f_a = request.files.get('after_image')
-        if f_a and f_a.filename:
-            new_img = save_uploaded_image(f_a)
-            if new_img:
-                delete_uploaded_image(ba.after_image)
-                ba.after_image = new_img
-        ba.caption = request.form.get('caption', '').strip()
-        ba.active  = bool(request.form.get('active'))
-        db.session.commit()
-        flash('Before & After entry updated.', 'success')
-        return redirect(url_for('admin_before_after'))
-    return render_template('admin/before_after_form.html', item=ba)
-
-
-@app.route('/admin/before-after/delete/<int:bid>', methods=['POST'])
-@admin_required
-def admin_delete_before_after(bid):
-    ba = BeforeAfter.query.get_or_404(bid)
-    delete_uploaded_image(ba.before_image)
-    delete_uploaded_image(ba.after_image)
-    db.session.delete(ba)
-    db.session.commit()
-    flash('Before & After entry deleted.', 'success')
-    return redirect(url_for('admin_before_after'))
-
-
-# ─── Blog ─────────────────────────────────────────────────────────────────────
-
-@app.route('/admin/blog')
-@admin_required
-def admin_blog():
-    posts = BlogPost.query.order_by(BlogPost.created_at.desc()).all()
-    return render_template('admin/blog.html', posts=posts)
-
-
-@app.route('/admin/blog/add', methods=['GET', 'POST'])
-@admin_required
-def admin_add_blog_post():
-    if request.method == 'POST':
-        title = request.form['title'].strip()
-        cover = save_uploaded_image(request.files.get('cover_image'))
-        post  = BlogPost(
-            title=title,
-            slug=_unique_blog_slug(title),
-            cover_image=cover,
-            body=request.form.get('body', ''),
-            published=bool(request.form.get('published')),
-        )
-        db.session.add(post)
-        db.session.commit()
-        flash(f'"{post.title}" saved.', 'success')
-        return redirect(url_for('admin_blog'))
-    return render_template('admin/blog_form.html', post=None)
-
-
-@app.route('/admin/blog/edit/<int:post_id>', methods=['GET', 'POST'])
-@admin_required
-def admin_edit_blog_post(post_id):
-    post = BlogPost.query.get_or_404(post_id)
-    if request.method == 'POST':
-        f = request.files.get('cover_image')
-        if f and f.filename:
-            new_img = save_uploaded_image(f)
-            if new_img:
-                delete_uploaded_image(post.cover_image)
-                post.cover_image = new_img
-        title = request.form['title'].strip()
-        if title != post.title:
-            post.slug = _unique_blog_slug(title, exclude_id=post.id)
-        post.title     = title
-        post.body      = request.form.get('body', '')
-        post.published = bool(request.form.get('published'))
-        db.session.commit()
-        flash(f'"{post.title}" updated.', 'success')
-        return redirect(url_for('admin_blog'))
-    return render_template('admin/blog_form.html', post=post)
-
-
-@app.route('/admin/blog/delete/<int:post_id>', methods=['POST'])
-@admin_required
-def admin_delete_blog_post(post_id):
-    post = BlogPost.query.get_or_404(post_id)
-    delete_uploaded_image(post.cover_image)
-    title = post.title
-    db.session.delete(post)
-    db.session.commit()
-    flash(f'"{title}" deleted.', 'success')
-    return redirect(url_for('admin_blog'))
-
-
-@app.route('/admin/blog/<int:post_id>/toggle', methods=['POST'])
-@admin_required
-def admin_toggle_blog_post(post_id):
-    post = BlogPost.query.get_or_404(post_id)
-    post.published = not post.published
-    db.session.commit()
-    flash(f'"{post.title}" {"published" if post.published else "unpublished"}.', 'success')
-    return redirect(url_for('admin_blog'))
-
-
-# ─── Pages ────────────────────────────────────────────────────────────────────
-
-@app.route('/admin/pages')
-@admin_required
-def admin_pages():
-    pages = {p.slug: p for p in Page.query.all()}
-    return render_template('admin/pages.html', pages=pages, page_slugs=PAGE_SLUGS)
-
-
-@app.route('/admin/pages/<slug>', methods=['GET', 'POST'])
-@admin_required
-def admin_edit_page(slug):
-    page = Page.query.get_or_404(slug)
-    if request.method == 'POST':
-        page.title      = request.form['title'].strip()
-        page.body       = request.form.get('body', '')
-        page.updated_at = datetime.utcnow()
-        db.session.commit()
-        flash(f'"{page.title}" updated.', 'success')
-        return redirect(url_for('admin_pages'))
-    return render_template('admin/page_form.html', page=page)
-
-
-# ─── Ingredients ──────────────────────────────────────────────────────────────
-
-@app.route('/admin/ingredients')
-@admin_required
-def admin_ingredients():
-    items = Ingredient.query.order_by(Ingredient.name).all()
-    return render_template('admin/ingredients.html', items=items)
-
-
-@app.route('/admin/ingredients/add', methods=['GET', 'POST'])
-@admin_required
-def admin_add_ingredient():
-    if request.method == 'POST':
-        img = save_uploaded_image(request.files.get('image'))
-        ing = Ingredient(
-            name=request.form['name'].strip(),
-            description=request.form.get('description', '').strip(),
-            benefits=request.form.get('benefits', '').strip(),
-            source=request.form.get('source', '').strip(),
-            image=img,
-        )
-        db.session.add(ing)
-        db.session.commit()
-        flash(f'"{ing.name}" added.', 'success')
-        return redirect(url_for('admin_ingredients'))
-    return render_template('admin/ingredient_form.html', item=None)
-
-
-@app.route('/admin/ingredients/edit/<int:iid>', methods=['GET', 'POST'])
-@admin_required
-def admin_edit_ingredient(iid):
-    ing = Ingredient.query.get_or_404(iid)
-    if request.method == 'POST':
-        f = request.files.get('image')
-        if f and f.filename:
-            new_img = save_uploaded_image(f)
-            if new_img:
-                delete_uploaded_image(ing.image)
-                ing.image = new_img
-        ing.name        = request.form['name'].strip()
-        ing.description = request.form.get('description', '').strip()
-        ing.benefits    = request.form.get('benefits', '').strip()
-        ing.source      = request.form.get('source', '').strip()
-        db.session.commit()
-        flash(f'"{ing.name}" updated.', 'success')
-        return redirect(url_for('admin_ingredients'))
-    return render_template('admin/ingredient_form.html', item=ing)
-
-
-@app.route('/admin/ingredients/delete/<int:iid>', methods=['POST'])
-@admin_required
-def admin_delete_ingredient(iid):
-    ing = Ingredient.query.get_or_404(iid)
-    delete_uploaded_image(ing.image)
-    name = ing.name
-    db.session.delete(ing)
-    db.session.commit()
-    flash(f'"{name}" deleted.', 'success')
-    return redirect(url_for('admin_ingredients'))
 
 
 def _seed_product_faqs():
@@ -2275,154 +1609,11 @@ def _seed_product_faqs():
         db.session.commit()
 
 
-# ─── Product FAQs ─────────────────────────────────────────────────────────────
-
-@app.route('/admin/products/<int:pid>/faqs/add', methods=['POST'])
-@admin_required
-def admin_add_product_faq(pid):
-    Product.query.get_or_404(pid)
-    q = request.form.get('question', '').strip()
-    a = request.form.get('answer', '').strip()
-    if q and a:
-        count = ProductFAQ.query.filter_by(product_id=pid).count()
-        faq = ProductFAQ(product_id=pid, question=q, answer=a, sort_order=count)
-        db.session.add(faq)
-        db.session.commit()
-        cache.clear()
-        flash('FAQ added.', 'success')
-    else:
-        flash('Question and answer are both required.', 'error')
-    return redirect(url_for('admin_edit_product', pid=pid))
-
-
-@app.route('/admin/products/<int:pid>/faqs/<int:fid>/delete', methods=['POST'])
-@admin_required
-def admin_delete_product_faq(pid, fid):
-    faq = ProductFAQ.query.filter_by(id=fid, product_id=pid).first_or_404()
-    db.session.delete(faq)
-    db.session.commit()
-    cache.clear()
-    flash('FAQ deleted.', 'success')
-    return redirect(url_for('admin_edit_product', pid=pid))
-
-
-@app.route('/admin/products/<int:pid>/variants/add', methods=['POST'])
-@admin_required
-def admin_add_product_variant(pid):
-    Product.query.get_or_404(pid)
-    label = request.form.get('label', '').strip()
-    try:
-        price = float(request.form.get('price', 0))
-    except (ValueError, TypeError):
-        price = 0.0
-    orig_raw = request.form.get('original_price', '').strip()
-    original_price = float(orig_raw) if orig_raw else None
-    in_stock = bool(request.form.get('in_stock'))
-    count = ProductVariant.query.filter_by(product_id=pid).count()
-    v = ProductVariant(product_id=pid, label=label, price=price,
-                       original_price=original_price, in_stock=in_stock, sort_order=count)
-    db.session.add(v)
-    db.session.commit()
-    cache.clear()
-    flash('Variant added.', 'success')
-    return redirect(url_for('admin_edit_product', pid=pid))
-
-
-@app.route('/admin/products/<int:pid>/variants/<int:vid>/delete', methods=['POST'])
-@admin_required
-def admin_delete_product_variant(pid, vid):
-    v = ProductVariant.query.filter_by(id=vid, product_id=pid).first_or_404()
-    db.session.delete(v)
-    db.session.commit()
-    cache.clear()
-    flash('Variant deleted.', 'success')
-    return redirect(url_for('admin_edit_product', pid=pid))
-
-
-@app.route('/admin/products/<int:pid>/images/upload', methods=['POST'])
-@admin_required
-def admin_upload_product_image(pid):
-    product = Product.query.get_or_404(pid)
-    count = ProductImage.query.filter_by(product_id=pid).count()
-    if count >= 8:
-        return jsonify({'success': False, 'error': 'Maximum 8 images per product'})
-    f = request.files.get('image')
-    url = save_uploaded_image(f)
-    if not url:
-        return jsonify({'success': False, 'error': 'Upload failed — check R2 configuration'})
-    is_primary = count == 0
-    img = ProductImage(product_id=pid, image_url=url, sort_order=count, is_primary=is_primary)
-    db.session.add(img)
-    if is_primary:
-        product.image = url
-    db.session.commit()
-    cache.clear()
-    return jsonify({'success': True, 'image': {
-        'id': img.id, 'image_url': img.image_url,
-        'is_primary': img.is_primary, 'sort_order': img.sort_order,
-    }})
-
-
-@app.route('/admin/products/<int:pid>/images/<int:iid>/delete', methods=['POST'])
-@admin_required
-def admin_delete_product_image(pid, iid):
-    img = ProductImage.query.filter_by(id=iid, product_id=pid).first_or_404()
-    was_primary = img.is_primary
-    delete_uploaded_image(img.image_url)
-    db.session.delete(img)
-    db.session.commit()
-    if was_primary:
-        first = ProductImage.query.filter_by(product_id=pid).order_by(ProductImage.sort_order).first()
-        if first:
-            first.is_primary = True
-            product = Product.query.get(pid)
-            if product:
-                product.image = first.image_url
-            db.session.commit()
-    cache.clear()
-    return jsonify({'success': True})
-
-
-@app.route('/admin/products/<int:pid>/images/<int:iid>/primary', methods=['POST'])
-@admin_required
-def admin_set_primary_product_image(pid, iid):
-    ProductImage.query.filter_by(product_id=pid).update({'is_primary': False})
-    img = ProductImage.query.filter_by(id=iid, product_id=pid).first_or_404()
-    img.is_primary = True
-    product = Product.query.get(pid)
-    if product:
-        product.image = img.image_url
-    db.session.commit()
-    cache.clear()
-    return jsonify({'success': True})
-
-
-@app.route('/admin/products/<int:pid>/images/reorder', methods=['POST'])
-@admin_required
-def admin_reorder_product_images(pid):
-    data = request.get_json() or []
-    for item in data:
-        img = ProductImage.query.filter_by(id=item.get('id'), product_id=pid).first()
-        if img:
-            img.sort_order = item.get('sort_order', 0)
-    db.session.commit()
-    cache.clear()
-    return jsonify({'success': True})
-
-
-@app.route('/admin/catalog-backup')
-@admin_required
-def admin_catalog_backup():
-    """Download the newest backup."""
-    saved = CatalogBackup.query.order_by(CatalogBackup.made_at.desc()).first_or_404()
-    response = make_response(saved.data)
-    response.mimetype = 'application/json'
-    response.headers['Content-Disposition'] = f'attachment; filename="{saved.name}.json"'
-    return response
-
-
 app.config['TOO_MANY'] = too_many
-insights.setup(app, db, Order, admin_required)
+deals = offers.setup(app, db, copies, T, price_cart, clean_phone, too_many, Order)
+VisitEvent = insights.setup(app, db, Order, admin_required)
+admin.setup(app, SimpleNamespace(**globals()))
+slack_status.setup(app, db, Order, lambda: SlackClient(token=SLACK_BOT_TOKEN, timeout=8), SLACK_CHANNEL)
 
 with app.app_context():
     db.create_all()
@@ -2430,6 +1621,10 @@ with app.app_context():
         for stmt in [
             'ALTER TABLE product ADD COLUMN short_description TEXT',
             'ALTER TABLE "order" ADD COLUMN user_id INTEGER',
+            'ALTER TABLE "order" ADD COLUMN coupon VARCHAR(40)',
+            'ALTER TABLE "order" ADD COLUMN discount FLOAT',
+            # Steps that are gone: a parcel is confirmed until it is delivered or cancelled.
+            '''UPDATE "order" SET status = 'confirmed' WHERE status IN ('shipped', 'processing')''',
         ]:
             try:
                 conn.execute(db.text(stmt))

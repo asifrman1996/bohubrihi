@@ -2,407 +2,59 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}Admin – Bohubrihi{% endblock %}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#2d3b21">
+  <title>{% block title %}Admin{% endblock %} | Bohubrihi admin</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}?v={{ cache_bust }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}?v={{ cache_bust }}">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
-  <link rel="icon" type="image/png" href="{{ image_url(get_setting('logo_url')) or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/icon.png') }}">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  {% for name, path in {
+    'home': 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', 'orders': 'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0', 'products': 'M9 3h6v4l2 3v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9l2-3zM7 13h10',
+    'website': 'M3 5h18v14H3zM3 9h18M7 13h5', 'more': 'M4 7h16M4 12h16M4 17h16', 'offers': 'M4 4h8l8 8-8 8-8-8zM8.500 8.500h.01', 'reviews': 'm12 4 2.500 5.100 5.500.8-4 3.900 1 5.600-5-2.700-5 2.700 1-5.600-4-3.900 5.500-.8z',
+    'visitors': 'M5 20v-7M12 20V5M19 20v-11', 'settings': 'M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'shop': 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+    'out': 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9', 'back': 'm14 6-6 6 6 6', 'next': 'm10 6 6 6-6 6', 'left': 'm14 6-6 6 6 6', 'x': 'M6 6l12 12M18 6 6 18', 'find': 'M4 11a7 7 0 1 0 14 0 7 7 0 1 0-14 0m16 9-4-4', 'plus': 'M12 5v14M5 12h14',
+    'phone': 'M6 3h3l2 5-2.500 1.500a12 12 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z', 'chat': 'M12 4a8 8 0 0 0-7 12l-1 4 4-1a8 8 0 1 0 4-15z', 'copy': 'M9 9h11v11H9zM5 15H4V4h11v1', 'pen': 'M4 20l1-5L16 4l4 4L9 19z',
+    'photo': 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01', 'grip': 'M5 9h14M5 15h14', 'eye': 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0', 'eyeoff': 'M3 3l18 18M10 5.300A10 10 0 0 1 12 5c6 0 10 7 10 7a18 18 0 0 1-3 3.700M6 7a18 18 0 0 0-4 5s4 7 10 7a10 10 0 0 0 5-1.400',
+    'truck': 'M2 6h12v11H2zM14 10h4l4 4v3h-8M5 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'line': 'M3 6h18v5H3zM6 16h12', 'page': 'M6 3h8l4 4v14H6zM9 12h6M9 16h6', 'link': 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', 'help': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9.5 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.400-1 .900-1 1.700M12 17h.01', 'lock': 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3'
+  }.items() %}<symbol id="i-{{ name }}" viewBox="0 0 24 24"><path d="{{ path }}"/></symbol>{% endfor %}
+</defs></svg>
+{% macro icon(name) %}<svg class="i" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+{% set e = request.endpoint or '' %}
+{% set here = 'orders' if 'order' in e and 'categor' not in e else 'products' if 'product' in e or 'bundle' in e or 'categor' in e else 'offers' if 'sale' in e or 'coupon' in e or 'offer' in e
+   else 'reviews' if 'review' in e or 'testimonial' in e else 'visitors' if 'insights' in e else 'settings' if 'settings' in e else 'help' if 'help' in e else 'home' if e == 'admin_dashboard' else 'website' %}
+{% set menu = [('home', 'Home', 'admin_dashboard'), ('orders', 'Orders', 'admin_orders'), ('products', 'Products', 'admin_products'), ('website', 'Website', 'admin_website'),
+   ('offers', 'Offers', 'admin_offers'), ('reviews', 'Reviews', 'admin_reviews'), ('visitors', 'Visitors', 'admin_insights'), ('help', 'How to…', 'admin_help'), ('settings', 'Password', 'admin_settings')] %}
+{% macro item(key, name, to) %}<a href="{{ url_for(to) }}"{% if here == key %} class="now" aria-current="page"{% endif %}>{{ icon(key) }}<span>{{ name }}</span>
+  {%- if key == 'orders' %}<b class="count" data-new-orders{% if not new_orders %} hidden{% endif %}>{{ new_orders }}</b>{% elif key == 'reviews' and new_reviews %}<b class="count">{{ new_reviews }}</b>{% endif %}</a>{% endmacro %}
 
-<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<nav class="side" aria-label="Admin">
+  <img src="{{ image_url(get_setting('logo_url')) or url_for('static', filename='uploads/logo.png') }}" alt="Bohubrihi Organics">
+  {% for m in menu %}{{ item(*m) }}{% endfor %}
+  <hr>
+  <a href="{{ url_for('index') }}" target="_blank">{{ icon('shop') }}Open the shop</a>
+  <a href="{{ url_for('admin_logout') }}">{{ icon('out') }}Log out</a>
+</nav>
 
-<div class="admin-layout">
+<main class="main">
+  <header class="head">{% block back %}{% endblock %}<h1>{% block heading %}{% endblock %}</h1>{% block action %}{% endblock %}</header>
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}<p data-flash="{{ cat }}">{{ msg }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
 
-  <aside class="admin-sidebar" id="adminSidebar">
-
-    <!-- Brand -->
-    <div class="sidebar-header">
-      <div class="sidebar-brand">
-        {% set _logo_src = image_url(get_setting('logo_url')) or (url_for('static', filename='uploads/logo.png') ~ '?v=' ~ cache_bust) %}
-        <img src="{{ _logo_src }}" alt="Bohubrihi" class="sidebar-logo-img"
-             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-        <div class="sidebar-brand-fallback" style="display:none;">
-          <div class="sidebar-brand-icon">B</div>
-          <div class="sidebar-brand-text">
-            <strong>Bohubrihi</strong>
-            <small>Admin Panel</small>
-          </div>
-        </div>
-      </div>
-      <button class="sidebar-toggle" id="sidebarToggleBtn" title="Collapse sidebar">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 18 9 12 15 6"/>
-        </svg>
-      </button>
-    </div>
-
-    <!-- Navigation -->
-    <nav class="sidebar-nav">
-
-      <a href="{{ url_for('admin_dashboard') }}"
-         class="sidebar-nav-link {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
-            <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
-          </svg>
-        </span>
-        <span class="nav-label">Dashboard</span>
-      </a>
-
-      <a href="{{ url_for('admin_insights') }}"
-         class="sidebar-nav-link {% if request.endpoint == 'admin_insights' %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-        </span>
-        <span class="nav-label">Insights</span>
-      </a>
-
-      <a href="{{ url_for('admin_products') }}"
-         class="sidebar-nav-link {% if 'product' in request.endpoint %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
-          </svg>
-        </span>
-        <span class="nav-label">Products</span>
-      </a>
-
-      <a href="{{ url_for('admin_orders') }}"
-         class="sidebar-nav-link {% if 'order' in request.endpoint %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/>
-            <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
-          </svg>
-        </span>
-        <span class="nav-label">Orders</span>
-      </a>
-
-      <a href="{{ url_for('admin_reviews') }}"
-         class="sidebar-nav-link {% if request.endpoint == 'admin_reviews' %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-          </svg>
-        </span>
-        <span class="nav-label">Reviews</span>
-      </a>
-
-      <a href="{{ url_for('admin_bundles') }}"
-         class="sidebar-nav-link {% if 'bundle' in request.endpoint %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/>
-            <line x1="12" y1="22" x2="12" y2="7"/>
-            <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/>
-            <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>
-          </svg>
-        </span>
-        <span class="nav-label">Bundles</span>
-      </a>
-
-      <a href="{{ url_for('admin_categories') }}"
-         class="sidebar-nav-link {% if 'categor' in request.endpoint %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
-            <line x1="7" y1="7" x2="7.01" y2="7"/>
-          </svg>
-        </span>
-        <span class="nav-label">Categories</span>
-      </a>
-
-      <!-- Site Content section -->
-      {% set _ep = request.endpoint or '' %}
-      {% set _in_sc = 'site_settings' in _ep or 'testimonial' in _ep or 'before_after' in _ep or 'blog' in _ep or 'page' in _ep or 'ingredient' in _ep %}
-      <div class="nav-section-label">Site Content</div>
-
-      <a href="{{ url_for('admin_site_settings_general') }}"
-         class="sidebar-nav-link {% if 'site_settings' in _ep %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="4" rx="1"/><rect x="3" y="10" width="11" height="4" rx="1"/><rect x="3" y="17" width="7" height="4" rx="1"/>
-          </svg>
-        </span>
-        <span class="nav-label">General</span>
-      </a>
-
-      <a href="{{ url_for('admin_testimonials') }}"
-         class="sidebar-nav-link {% if 'testimonial' in _ep %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-          </svg>
-        </span>
-        <span class="nav-label">Testimonials</span>
-      </a>
-
-      <a href="{{ url_for('admin_before_after') }}"
-         class="sidebar-nav-link {% if 'before_after' in _ep %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="3" width="9" height="18" rx="1"/><rect x="13" y="3" width="9" height="18" rx="1"/>
-          </svg>
-        </span>
-        <span class="nav-label">Before &amp; After</span>
-      </a>
-
-      <a href="{{ url_for('admin_blog') }}"
-         class="sidebar-nav-link {% if 'blog' in _ep %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-          </svg>
-        </span>
-        <span class="nav-label">Blog</span>
-      </a>
-
-      <a href="{{ url_for('admin_pages') }}"
-         class="sidebar-nav-link {% if 'page' in _ep %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-          </svg>
-        </span>
-        <span class="nav-label">Pages</span>
-      </a>
-
-      <a href="{{ url_for('admin_ingredients') }}"
-         class="sidebar-nav-link {% if 'ingredient' in _ep %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-          </svg>
-        </span>
-        <span class="nav-label">Ingredients</span>
-      </a>
-
-      <div class="nav-section-label" style="margin-top:8px;">System</div>
-
-      <a href="{{ url_for('admin_settings') }}"
-         class="sidebar-nav-link {% if request.endpoint == 'admin_settings' %}active{% endif %}">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-          </svg>
-        </span>
-        <span class="nav-label">Settings</span>
-      </a>
-
-    </nav>
-
-    <!-- Footer actions -->
-    <div class="sidebar-footer">
-      <a href="{{ url_for('index') }}" target="_blank" class="sidebar-nav-link nav-store">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-            <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
-          </svg>
-        </span>
-        <span class="nav-label">View Store</span>
-      </a>
-      <a href="{{ url_for('admin_logout') }}" class="sidebar-nav-link nav-logout">
-        <span class="nav-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-            <polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
-          </svg>
-        </span>
-        <span class="nav-label">Logout</span>
-      </a>
-    </div>
-
-  </aside>
-
-  <!-- Main content -->
-  <main class="admin-main">
-
-    <div class="admin-topbar">
-      <div class="topbar-left">
-        <button class="hamburger-btn" id="hamburgerBtn" aria-label="Open menu">
-          <span></span><span></span><span></span>
-        </button>
-        <h1>{% block page_title %}{% endblock %}</h1>
-      </div>
-      <div class="topbar-right">
-        <span class="topbar-date" id="topbarDate"></span>
-        <a href="{{ url_for('index') }}" target="_blank" class="btn-sm btn-ghost" style="font-size:.78rem;">🌐 Store</a>
-      </div>
-    </div>
-
-    <div class="admin-content">
-      {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for cat, msg in messages %}
-          <div class="flash-msg flash-{{ cat }}">
-            {{ '✓' if cat == 'success' else '⚠' }} {{ msg }}
-          </div>
-        {% endfor %}
-      {% endwith %}
-      {% block content %}{% endblock %}
-    </div>
-
-  </main>
-
-</div>
-
-<!-- ── Cropper Modal ──────────────────────────────────────────────── -->
-<div id="cropperModal" style="display:none; position:fixed; inset:0; z-index:9999;
-     background:rgba(0,0,0,.82); align-items:center; justify-content:center; padding:16px;">
-  <div style="background:#fff; border-radius:16px; width:100%; max-width:580px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.4);">
-    <div style="padding:14px 20px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
-      <h3 style="margin:0; font-size:.95rem; font-weight:700; color:var(--navy);">Crop Image</h3>
-      <button type="button" onclick="closeCropperModal()"
-              style="border:none; background:none; cursor:pointer; font-size:1.2rem; color:#64748b; padding:4px 8px;">✕</button>
-    </div>
-    <div style="padding:16px; background:#f8fafc;">
-      <div style="max-height:380px; overflow:hidden; border-radius:8px; background:#000;">
-        <img id="cropperImg" src="" style="display:block; max-width:100%;">
-      </div>
-      <div style="display:flex; gap:8px; justify-content:center; margin-top:12px; flex-wrap:wrap;">
-        <button type="button" onclick="cropperInstance&&cropperInstance.zoom(0.1)"
-                style="padding:7px 14px; border:1.5px solid #e2e8f0; border-radius:8px; background:#fff; cursor:pointer; font-size:.88rem;">＋ Zoom In</button>
-        <button type="button" onclick="cropperInstance&&cropperInstance.zoom(-0.1)"
-                style="padding:7px 14px; border:1.5px solid #e2e8f0; border-radius:8px; background:#fff; cursor:pointer; font-size:.88rem;">－ Zoom Out</button>
-        <button type="button" onclick="cropperInstance&&cropperInstance.rotate(-90)"
-                style="padding:7px 14px; border:1.5px solid #e2e8f0; border-radius:8px; background:#fff; cursor:pointer; font-size:.88rem;">↺ Rotate L</button>
-        <button type="button" onclick="cropperInstance&&cropperInstance.rotate(90)"
-                style="padding:7px 14px; border:1.5px solid #e2e8f0; border-radius:8px; background:#fff; cursor:pointer; font-size:.88rem;">↻ Rotate R</button>
-      </div>
-    </div>
-    <div style="padding:14px 20px; border-top:1px solid #e2e8f0; display:flex; gap:12px; justify-content:flex-end;">
-      <button type="button" onclick="closeCropperModal()"
-              style="padding:9px 20px; border:1.5px solid #e2e8f0; border-radius:8px; background:#fff; cursor:pointer; font-size:.9rem; font-family:inherit;">Cancel</button>
-      <button type="button" onclick="applyCropped()" id="cropSaveBtn"
-              style="padding:9px 20px; border:none; border-radius:8px; background:var(--teal); color:#fff; cursor:pointer; font-size:.9rem; font-weight:600; font-family:inherit;">Crop & Save</button>
-    </div>
-  </div>
-</div>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
-<script>
-var cropperInstance = null;
-var _cropperCallback = null;
-
-function openCropperModal(file, aspectRatio, callback) {
-  _cropperCallback = callback;
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    const modal = document.getElementById('cropperModal');
-    const img   = document.getElementById('cropperImg');
-    img.src = e.target.result;
-    modal.style.display = 'flex';
-    if (cropperInstance) { cropperInstance.destroy(); cropperInstance = null; }
-    cropperInstance = new Cropper(img, {
-      aspectRatio: aspectRatio,
-      viewMode: 1,
-      autoCropArea: 0.9,
-      responsive: true,
-      guides: true,
-      center: true,
-      background: false,
-    });
-  };
-  reader.readAsDataURL(file);
-}
-
-function closeCropperModal() {
-  document.getElementById('cropperModal').style.display = 'none';
-  if (cropperInstance) { cropperInstance.destroy(); cropperInstance = null; }
-}
-
-function applyCropped() {
-  if (!cropperInstance || !_cropperCallback) return;
-  const btn = document.getElementById('cropSaveBtn');
-  btn.textContent = 'Processing…';
-  btn.disabled = true;
-  cropperInstance.getCroppedCanvas({ maxWidth: 1600, maxHeight: 1600 })
-    .toBlob(function(blob) {
-      btn.textContent = 'Crop & Save';
-      btn.disabled = false;
-      _cropperCallback(blob);
-      closeCropperModal();
-    }, 'image/jpeg', 0.92);
-}
-
-// Init cropper on a regular file input (injects cropped blob back into the input)
-function initCropperInput(inputId, previewImgId, previewWrapId, aspectRatio, isCircle) {
-  const input = document.getElementById(inputId);
-  if (!input) return;
-  input.addEventListener('change', function(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    openCropperModal(file, aspectRatio, function(blob) {
-      const cropped = new File([blob], 'cropped.jpg', { type: 'image/jpeg' });
-      try {
-        const dt = new DataTransfer();
-        dt.items.add(cropped);
-        input.files = dt.files;
-      } catch(err) {}
-      const prev = document.getElementById(previewImgId);
-      const wrap = document.getElementById(previewWrapId);
-      if (prev && wrap) {
-        prev.src = URL.createObjectURL(blob);
-        wrap.style.display = 'block';
-        if (isCircle) prev.style.borderRadius = '50%';
-      }
-    });
-  });
-}
-</script>
-
-{% block extra_scripts %}{% endblock %}
-
-<script>
-(function () {
-  const sidebar    = document.getElementById('adminSidebar');
-  const overlay    = document.getElementById('sidebarOverlay');
-  const hambBtn    = document.getElementById('hamburgerBtn');
-  const toggleBtn  = document.getElementById('sidebarToggleBtn');
-  const mainEl     = document.querySelector('.admin-main');
-
-  /* ── Mobile drawer ── */
-  function openDrawer()  {
-    sidebar.classList.add('open');
-    overlay.classList.add('show');
-    document.body.style.overflow = 'hidden';
-  }
-  function closeDrawer() {
-    sidebar.classList.remove('open');
-    overlay.classList.remove('show');
-    document.body.style.overflow = '';
-  }
-  hambBtn?.addEventListener('click', openDrawer);
-  overlay?.addEventListener('click', closeDrawer);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
-  window.addEventListener('resize', () => { if (window.innerWidth > 768) closeDrawer(); });
-
-  /* ── Desktop collapse toggle ── */
-  function applyCollapse(collapsed) {
-    sidebar.classList.toggle('collapsed', collapsed);
-    mainEl?.classList.toggle('sidebar-collapsed', collapsed);
-  }
-  // Restore saved preference
-  applyCollapse(localStorage.getItem('sidebarCollapsed') === '1');
-
-  toggleBtn?.addEventListener('click', () => {
-    const next = !sidebar.classList.contains('collapsed');
-    localStorage.setItem('sidebarCollapsed', next ? '1' : '0');
-    applyCollapse(next);
-  });
-
-  /* ── Topbar date ── */
-  const dateEl = document.getElementById('topbarDate');
-  if (dateEl) {
-    dateEl.textContent = new Date().toLocaleDateString('en-GB', {
-      weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
-    });
-  }
-})();
-</script>
-
+<nav class="bottom" aria-label="Admin menu">
+  {% for m in menu[:4] %}{{ item(*m) }}{% endfor %}
+  <button type="button" data-sheet{% if here in ('offers', 'reviews', 'visitors', 'settings', 'help') %} class="now"{% endif %}>{{ icon('more') }}<span>More</span>{% if new_reviews %}<b class="count">{{ new_reviews }}</b>{% endif %}</button>
+</nav>
+<dialog class="sheet" id="more" aria-label="More">
+  {% for m in menu[4:] %}{{ item(*m) }}{% endfor %}
+  <a href="{{ url_for('index') }}" target="_blank">{{ icon('shop') }}Open the shop</a>
+  <a href="{{ url_for('admin_logout') }}">{{ icon('out') }}Log out</a>
+</dialog>
+{% block data %}{% endblock %}
+<script src="{{ url_for('static', filename='js/admin.js') }}?v={{ cache_bust }}"></script>
 </body>
 </html>

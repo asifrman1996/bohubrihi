@@ -6,7 +6,7 @@
 <div class="wrap page all-shots">
   <h1>{{ T('কাস্টমাররা যা বলেছেন', 'What customers say') }}</h1>
   <p class="hint">{{ T('ছবিতে চাপ দিলে বড় করে দেখা যাবে।', 'Tap a picture to see it bigger.') }}</p>
-  {{ shots(storefront.CUSTOMER_POSTS.reviews, T('কাস্টমার রিভিউ', 'Customer reviews')) }}
+  {{ shots(customer_posts().reviews, T('কাস্টমার রিভিউ', 'Customer reviews')) }}
   {# Only quotes with stars; the others appear on the pages of the products they name. #}
   {% if typed %}
   <div class="quotes">
@@ -16,7 +16,7 @@
   </div>
   {% endif %}
   <h2>{{ T('পার্সেল হাতে পাওয়ার ছবি', 'Parcels, safely delivered') }}</h2>
-  {{ shots(storefront.CUSTOMER_POSTS.parcels, T('পার্সেল হাতে পাওয়ার ছবি', 'Parcel photos')) }}
+  {{ shots(customer_posts().parcels, T('পার্সেল হাতে পাওয়ার ছবি', 'Parcel photos')) }}
   <a class="btn" href="{{ url_for('shop') }}">{{ T('প্রোডাক্ট দেখুন', 'See products') }}</a>
 </div>
 {{ shot_view() }}

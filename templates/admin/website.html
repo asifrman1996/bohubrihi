@@ -1,0 +1,9 @@
+{% extends 'admin/base.html' %}{% from 'admin/_parts.html' import icon with context %}
+{% block title %}Website{% endblock %}{% block heading %}Website{% endblock %}
+{% block action %}<a class="btn light" href="{{ url_for('index') }}" target="_blank">{{ icon('shop') }}Open</a>{% endblock %}
+{% block content %}
+{% for group in [[('home', 'Home page', 'Best sellers, top products and photos', 'admin_home_page'), ('photo', 'Banners', 'Up to three, on the home page', 'admin_banners'), ('line', 'Message at the top', 'The short line above every page', 'admin_announcement'), ('reviews', 'Customer photos', 'Review screenshots and parcel photos', 'admin_review_photos')],
+  [('truck', 'Delivery charges', 'Areas, extra weight and cash on delivery', 'admin_charges')],
+  [('page', 'Pages', 'Delivery, returns, questions, about us', 'admin_pages'), ('pen', 'Blog', 'Write and publish posts', 'admin_blog'), ('link', 'Links and logo', 'Social pages, logo, Google and Clarity codes', 'admin_links')]] %}
+<div class="list">{% for i, name, what, to in group %}<a class="row" href="{{ url_for(to) }}">{{ icon(i) }}<div class="grow"><b>{{ name }}</b><div class="soft small">{{ what }}</div></div>{{ icon('next') }}</a>{% endfor %}</div>
+{% endfor %}{% endblock %}
