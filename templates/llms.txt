@@ -1,0 +1,25 @@
+# Bohubrihi Organics
+
+> Skin, hair and body care made in Bangladesh, sold online with cash on delivery across the country.
+
+Prices are in Bangladeshi taka (BDT) and are the same as on the website. Every page is in Bangla, and in English under /en/.
+
+## Help
+
+- [Delivery]({{ seo.address('/shipping', 'en') }}): areas, delivery time and charges
+- [Returns]({{ seo.address('/returns', 'en') }}): what to do if something arrives broken or missing
+- [Common questions]({{ seo.address('/faq', 'en') }})
+- [About us]({{ seo.address('/about', 'en') }})
+- [Product feed]({{ seo.SITE }}/products.xml): products that have a picture, with prices, for shopping services
+{% for category, products in groups %}
+## {{ category|safe }}
+{% for p in products %}
+- [{{ p.name|trim|safe }}]({{ seo.address('/product/' ~ p.id, 'en') }}): from {{ p.price|int }} BDT
+{%- endfor %}
+{% endfor %}
+{%- if sets %}
+## Sets
+{% for b in sets %}
+- [{{ b.name|trim|safe }}]({{ seo.address('/bundle/' ~ b.id, 'en') }}): {{ b.price|int }} BDT
+{%- endfor %}
+{% endif -%}

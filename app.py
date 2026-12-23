@@ -1335,6 +1335,38 @@ def _sitemap():
     return render_template('sitemap.xml', pages=pages)
 
 
+@app.route('/llms.txt')
+def llms_txt():
+    """The shop in short for AI assistants (llmstxt.org)."""
+    response = make_response(copies.data('llms_txt', _llms_txt))
+    response.mimetype = 'text/plain'
+    return response
+
+
+def _llms_txt():
+    products = _with_card_data(Product.query).filter_by(in_stock=True).order_by(Product.name).all()
+    groups = [(c.name, [p for p in products if p.category_id == c.id])
+              for c in Category.query.order_by(Category.sort_order).all()]
+    return render_template('llms.txt', groups=[g for g in groups if g[1]],
+                           sets=Bundle.query.filter_by(in_stock=True).order_by(Bundle.id).all())
+
+
+@app.route('/.well-known/ard.json')
+@app.route('/.well-known/ai-catalog.json')
+def ard_manifest():
+    """What AI agents can read here (agenticresourcediscovery.org). Both addresses must give the same answer."""
+    publisher = seo.SITE.split('//www.')[1]
+    return jsonify(specVersion='1.0', host=dict(displayName=seo.BRAND), entries=[dict(
+        identifier=f'urn:air:{publisher}:product-feed',
+        displayName='Bohubrihi Organics product feed',
+        type='application/rss+xml',
+        url=f'{seo.SITE}/products.xml',
+        description='Skin, hair and body care made in Bangladesh, with prices in taka, pictures and links.',
+        representativeQueries=['Where can I buy handmade soap in Bangladesh?',
+                               'Hair oil and shampoo with cash on delivery in Bangladesh',
+                               'What does Bohubrihi Organics sell and what does it cost?'])])
+
+
 @app.route('/robots.txt')
 def robots():
     response = make_response(f'User-agent: *\nDisallow: /admin\n\nSitemap: {seo.SITE}/sitemap.xml\n')
