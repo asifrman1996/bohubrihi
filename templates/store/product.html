@@ -10,8 +10,8 @@
 {% block og_image %}{{ seo.full(sized_image_url(gallery[0], 1000)) if gallery else seo.SITE ~ '/static/img/share.jpg' }}{% endblock %}
 {% block head %}
 <meta property="product:price:amount" content="{{ product.price|int }}"><meta property="product:price:currency" content="BDT">
-<script type="application/ld+json">{{ seo.product_data(show_name(product.name), T(product.name, bn), seo.plain(about, 400), gallery|map('image_url')|list, product.price, product.in_stock, page_address(lang), product.category.name, reviews)|tojson }}</script>
-<script type="application/ld+json">{{ seo.breadcrumbs((T('সব প্রোডাক্ট', 'Shop'), seo.address('/shop', lang)), (cat_name(product.category), seo.address('/shop', lang, '?category=' ~ product.category.slug)), (show_name(product.name), page_address(lang)))|tojson }}</script>
+<script type="application/ld+json">{{ seo.product_data(show_name(product.name), T(product.name, bn), seo.plain(about, 400), gallery|map('image_url')|list, product.price, product.in_stock, page_address(address_lang), product.category.name, reviews)|tojson }}</script>
+<script type="application/ld+json">{{ seo.breadcrumbs((T('সব প্রোডাক্ট', 'Shop'), seo.address('/shop', address_lang)), (cat_name(product.category), seo.address('/shop', address_lang, '?category=' ~ product.category.slug)), (show_name(product.name), page_address(address_lang)))|tojson }}</script>
 {% endblock %}
 
 {% block content %}

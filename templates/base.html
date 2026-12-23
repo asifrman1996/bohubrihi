@@ -10,11 +10,11 @@
   {# For Google and for links shared on Facebook or Messenger (seo.py). #}
   {% set _query = '?concern=' ~ concern.slug if concern is defined and concern else '?category=' ~ active_cat.slug if active_cat is defined and active_cat else '' %}
   {% if request.endpoint in seo.PRIVATE or not request.endpoint or (search is defined and search) %}<meta name="robots" content="noindex">
-  {% else %}<link rel="canonical" href="{{ page_address(lang, _query) }}">
+  {% else %}<link rel="canonical" href="{{ page_address(address_lang, _query) }}">
   <link rel="alternate" hreflang="bn" href="{{ page_address('bn', _query) }}">
   <link rel="alternate" hreflang="en" href="{{ page_address('en', _query) }}">
   <link rel="alternate" hreflang="x-default" href="{{ page_address('bn', _query) }}">
-  <meta property="og:url" content="{{ page_address(lang, _query) }}">{% endif %}
+  <meta property="og:url" content="{{ page_address(address_lang, _query) }}">{% endif %}
   <meta property="og:site_name" content="Bohubrihi Organics">
   <meta property="og:type" content="{% block og_type %}website{% endblock %}">
   <meta property="og:locale" content="{{ T('bn_BD', 'en_US') }}">
@@ -23,13 +23,20 @@
   <meta property="og:image" content="{% block og_image %}{{ seo.SITE }}/static/img/share.jpg{% endblock %}">
   <meta name="twitter:card" content="summary_large_image">
   {% if get_setting('google_verification') %}<meta name="google-site-verification" content="{{ get_setting('google_verification') }}">{% endif %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  {# The page shows at once in the phone's own font and changes when these arrive. #}
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@600;700&display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@600;700&display=swap" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@600;700&display=swap"></noscript>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ cache_bust }}">
+  {# A first visit shows the page in the phone's own font, and ours take over once the pictures are in.
+     After that they are saved on the phone and used from the start. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}?v={{ cache_bust }}" media="print" id="fontsCss">
+  <script>
+  (function () {
+    const css = document.getElementById('fontsCss'), use = () => { css.media = 'all'; };
+    let saved = false;
+    try { saved = localStorage.getItem('bbFonts') === '1'; } catch {}
+    if (saved) use();
+    else addEventListener('load', () => { use(); document.fonts.ready.then(() => { try { localStorage.setItem('bbFonts', '1'); } catch {} }); });
+  })();
+  </script>
+  <noscript><link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}"></noscript>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/icon.png') }}">
   <link rel="manifest" href="{{ url_for('web_app') }}" crossorigin="use-credentials">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/app-180.png') }}">
@@ -42,7 +49,36 @@
     const live = !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);  // don't count local previews as visits
     const clarityId = {{ (get_setting('clarity_id') or '')|tojson }};
     let on = false;
+    // Our own count, for Admin > Insights: what is opened, added, searched and left. No names, numbers or addresses.
+    // It goes in one small message when the visitor leaves the page.
+    const counted = [];
+    let visitor = '', from = '';
+    const count = (name, item) => { if (on && counted.length < 60) counted.push([name, String(item ?? '').slice(0, 120)]); };
+    const sendCounts = () => {
+      if (counted.length) navigator.sendBeacon('/count', JSON.stringify({ visitor, from, events: counted.splice(0) }));
+    };
+    function startCounting() {
+      const id = () => Math.random().toString(36).slice(2, 12);
+      try {
+        visitor = localStorage.getItem('bbVisitor') || id();
+        localStorage.setItem('bbVisitor', visitor);
+        const q = new URLSearchParams(location.search), ref = document.referrer && new URL(document.referrer).hostname;
+        from = sessionStorage.getItem('bbFrom') || q.get('utm_source') || (q.has('fbclid') ? 'facebook' : '')
+          || (ref && ref !== location.hostname ? ref : 'direct');
+        sessionStorage.setItem('bbFrom', from);
+      } catch { visitor ||= id(); }
+      const list = new URLSearchParams(location.search), part = list.get('concern') || list.get('category');
+      count('page_view', location.pathname.replace(/^(\/order-success).*/, '$1') + (part ? ' ' + part : ''));
+      addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (shownAt) count('shown', shownAt); shownAt = 0; sendCounts(); } });
+      addEventListener('pagehide', sendCounts);
+      // How long until the biggest picture or text was on screen, and scripts that failed.
+      let shownAt = 0;
+      try { new PerformanceObserver(l => { shownAt = Math.round(l.getEntries().at(-1).startTime); }).observe({ type: 'largest-contentful-paint', buffered: true }); } catch {}
+      addEventListener('error', e => { if (e.filename?.startsWith(location.origin)) count('error', `${e.message} (${e.filename.split('/').pop().split('?')[0]}:${e.lineno})`); });
+    }
     function send(name, params, fbName, fbParams, fbOptions) {
+      count(name === 'search' && !params.results ? 'search_none' : name,
+        params.items?.[0]?.item_name || params.transaction_id || params.search_term || params.step || params.field || params.shipping_tier || params.item_list_name);
       gtag('event', name, params);
       if (fbName) fbq('track', fbName, fbParams || {}, fbOptions || {});
       if (clarityId) clarity('event', name);
@@ -51,6 +87,7 @@
     window.track = (...event) => { if (on) send(...event); };
     function startTracking() {
       on = true;
+      startCounting();
       const load = src => {
         const s = document.createElement('script');
         s.async = true;

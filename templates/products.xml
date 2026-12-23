@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+<channel><title>Bohubrihi Organics</title><link>{{ seo.SITE }}</link><description>Skin, hair and body care made in Bangladesh</description>
+{%- for p in products %}{% set size = (p.variants|selectattr('price', 'equalto', p.price)|map(attribute='label')|first) or p.weight %}
+<item><g:id>{{ p.id }}</g:id><g:title>{{ p.name|trim }}{% if size %}, {{ size|trim }}{% endif %}</g:title>
+<g:description>{{ seo.plain(in_english(p.name, p.description), 1000) or p.name|trim }}</g:description>
+<g:link>{{ seo.address('/product/' ~ p.id, 'en') }}</g:link><g:image_link>{{ seo.full(image_url(p.image)) }}</g:image_link>
+<g:price>{{ [p.price, p.original_price or 0]|max|int }} BDT</g:price>{% if p.original_price and p.original_price > p.price %}<g:sale_price>{{ p.price|int }} BDT</g:sale_price>{% endif %}
+<g:availability>in_stock</g:availability><g:condition>new</g:condition><g:brand>Bohubrihi</g:brand><g:identifier_exists>no</g:identifier_exists><g:product_type>{{ p.category.name }}</g:product_type></item>
+{%- endfor %}
+</channel>
+</rss>

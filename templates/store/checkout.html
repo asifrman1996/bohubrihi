@@ -16,7 +16,7 @@
     <div class="form">
       <p class="notice me" id="meNote" hidden><span>{{ T('গতবারের নাম-ঠিকানা বসিয়ে দিয়েছি। একবার দেখে নিন।', 'We filled in your details from last time. Please check them.') }}</span> <button type="button" class="link" id="forgetMe">{{ T('আপনি নন? মুছে দিন', 'Not you? Clear') }}</button></p>
       <div class="two">
-        <label>{{ T('আপনার নাম', 'Your name') }}<input name="name" value="{{ f.get('name', '') }}" required autocomplete="name"></label>
+        <label>{{ T('আপনার নাম', 'Your name') }}<input name="name" value="{{ f.get('name', '') }}" required maxlength="200" autocomplete="name"></label>
         <label>{{ T('মোবাইল নম্বর', 'Mobile number') }}<input type="tel" name="phone" value="{{ f.get('phone', '') }}" required autocomplete="tel" inputmode="tel" placeholder="01XXXXXXXXX" aria-describedby="phoneError"><span class="err" id="phoneError" role="alert" hidden>{{ T('০১ দিয়ে শুরু ১১ সংখ্যার নম্বর দিন।', 'Enter 11 digits starting with 01.') }}</span></label>
       </div>
       <fieldset class="zones"><legend>{{ T('কোথায় পাঠাব?', 'Where should we send it?') }}</legend>
@@ -24,11 +24,11 @@
         <label><input type="radio" name="zone" value="{{ value }}" required{% if f.get('zone') == value %} checked{% endif %}><span><b>{{ label }}</b>{% if sub %}<small>{{ sub }}</small>{% endif %}</span><em>৳{{ delivery_fees[value] }}</em></label>
         {% endfor %}
       </fieldset>
-      <label id="cityField">{{ T('জেলা', 'District') }}<input name="city" value="{{ f.get('city', '') }}" autocomplete="address-level2"></label>
-      <label>{{ T('পুরো ঠিকানা', 'Full address') }}<textarea name="address" rows="2" required autocomplete="street-address" placeholder="{{ T('বাসা, রোড, এলাকা, থানা', 'House, road, area, thana') }}">{{ f.get('address', '') }}</textarea></label>
+      <label id="cityField">{{ T('জেলা', 'District') }}<input name="city" value="{{ f.get('city', '') }}" maxlength="100" autocomplete="address-level2"></label>
+      <label>{{ T('পুরো ঠিকানা', 'Full address') }}<textarea name="address" rows="2" maxlength="1000" required autocomplete="street-address" placeholder="{{ T('বাসা, রোড, এলাকা, থানা', 'House, road, area, thana') }}">{{ f.get('address', '') }}</textarea></label>
       <details class="more"{% if f.get('email') or f.get('notes') %} open{% endif %}><summary>{{ T('ইমেইল বা কোনো কথা যোগ করুন (না দিলেও চলবে)', 'Add an email or a note (optional)') }}</summary>
         <label>{{ T('ইমেইল', 'Email') }}<input type="email" name="email" value="{{ f.get('email', '') }}" autocomplete="email"></label>
-        <label>{{ T('অর্ডার নিয়ে কিছু বলার থাকলে', 'Anything we should know?') }}<textarea name="notes" rows="2">{{ f.get('notes', '') }}</textarea></label>
+        <label>{{ T('অর্ডার নিয়ে কিছু বলার থাকলে', 'Anything we should know?') }}<textarea name="notes" rows="2" maxlength="2000">{{ f.get('notes', '') }}</textarea></label>
       </details>
     </div>
     <aside class="summary">
@@ -143,7 +143,10 @@
     track('checkout_step', { step });
   });
   document.addEventListener('cart:change', refresh);
+  form.addEventListener('invalid', e => track('checkout_error', { field: e.target.name }), true);  // tapped order, this was empty
+  let sent = false;
   form.addEventListener('submit', e => {
+    if (sent) { e.preventDefault(); return; }  // a second tap
     if (!checkPhone(true)) {
       e.preventDefault();
       track('checkout_error', { field: 'phone' });
@@ -152,9 +155,10 @@
     }
     $('#cartDataInput').value = JSON.stringify(cart);
     sessionStorage.setItem('bbMe', JSON.stringify(Object.fromEntries(ME.map(n => [n, form.elements[n].value.trim()]))));
+    sent = true;
     setTimeout(() => { button.disabled = true; button.textContent = T('অর্ডার হচ্ছে…', 'Placing your order…'); });
   });
-  addEventListener('pageshow', () => { button.textContent = buttonText; refresh(); });
+  addEventListener('pageshow', () => { sent = false; button.textContent = buttonText; refresh(); });
   refresh();
 })();
 </script>

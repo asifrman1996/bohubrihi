@@ -4,12 +4,14 @@ from flask_caching import Cache
 from sqlalchemy.orm import selectinload
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
-import os, re, json, math, hashlib, hmac, secrets, sys, smtplib, threading
+import os, re, json, math, hashlib, hmac, secrets, sys, smtplib, threading, time
+from html import escape
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
+import insights
 import product_text
 import ready
 import seo
@@ -128,6 +130,46 @@ def show_admin_changes(response):
     return response
 
 
+@app.before_request
+def one_address():
+    """Render also serves the shop on its own onrender.com address. Google must only see one shop."""
+    # Render's own health check also comes to that address, and gets its normal answer.
+    if (request.host.endswith('.onrender.com') and request.method in ('GET', 'HEAD')
+            and not (request.user_agent.string or '').startswith('Render')):
+        return redirect(seo.SITE + request.script_root + request.full_path.rstrip('?'), 301)
+
+
+@app.after_request
+def safe_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    if IS_PRODUCTION:
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000'
+    if request.path.startswith('/admin') or request.endpoint in ('order_success', 'store_account'):
+        response.headers['Cache-Control'] = 'no-store'  # names and phone numbers
+    elif request.endpoint == 'static' and response.status_code == 200 and (
+            request.args.get('v') == ASSET_VERSION or request.path.startswith('/static/fonts/')):  # fonts have their version in the name
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    return response
+
+
+_tries, _tries_lock = {}, threading.Lock()
+
+
+def too_many(what, limit, minutes, add=True):
+    """True once this visitor has done something more than limit times within that many minutes."""
+    who = (what, request.headers.get('CF-Connecting-IP') or request.remote_addr)
+    now = time.time()
+    with _tries_lock:
+        if len(_tries) > 5000:
+            _tries.clear()
+        recent = [t for t in _tries.get(who, []) if now - t < minutes * 60]
+        if add and len(recent) < limit:
+            _tries[who] = recent + [now]
+        return len(recent) >= limit
+
+
 @app.after_request
 def vary_by_language(response):
     if response.mimetype == 'text/html':
@@ -190,7 +232,9 @@ def _filled_sections():
 @app.context_processor
 def inject_seo():
     path = request.path
-    return dict(seo=seo, page_address=lambda lang, query='': seo.address(path, lang, query))
+    # An English visitor on a Bangla address still sees that address, so it names itself, not the /en one.
+    here = 'en' if request.script_root == '/en' else 'bn'
+    return dict(seo=seo, address_lang=here, page_address=lambda lang, query='': seo.address(path, lang, query))
 
 
 class Category(db.Model):
@@ -402,40 +446,62 @@ SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD', '').strip()
 SMTP_FROM     = os.environ.get('SMTP_FROM', '').strip()
 
 
+def after_order(order, items):
+    """Tell the team and the customer in the background, so the customer doesn't wait for Slack."""
+    send = [notify_slack_order(order, items), send_order_confirmation_email(order, items)]
+    # Not a daemon: a server that is restarting finishes these first.
+    threading.Thread(target=lambda: [job() for job in send if job]).start()
+
+
 def notify_slack_order(order, items):
+    """Writes the message now and returns the function that sends it."""
     if not SlackClient:
         print("Slack: slack_sdk not installed", file=sys.stderr)
         return
     if not SLACK_BOT_TOKEN:
         print("Slack: SLACK_BOT_TOKEN env var not set", file=sys.stderr)
         return
+    def safe(text):  # Slack reads <!channel> and the like as commands
+        return str(text or '').replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
     try:
         total_qty = sum(i['qty'] for i in items)
         lines = []
         for idx, item in enumerate(items, 1):
             weight = ""
             if item.get('type') != 'bundle':
-                p = Product.query.get(item['id'])
+                p = None if ' – ' in item['name'] else db.session.get(Product, item['id'])  # a chosen size is in the name
                 weight = f" {p.weight}" if p and p.weight else ""
             else:
                 weight = " (Bundle)"
-            lines.append(f"{idx}.{item['name']}{weight} - {item['qty']} pcs")
+            lines.append(f"{idx}.{item['name'].strip()}{weight} - {item['qty']} pcs")
         text = (
             f"#{order.id}\n\n"
             f"Amount due (COD): {order.total:.0f}tk\n\n"
-            f"Name: {order.customer_name}\n\n"
+            f"Name: {safe(order.customer_name)}\n\n"
             f"Number: {order.customer_phone}\n\n"
             f"Address:\n"
-            f"Area: {order.address}\n"
-            f"District: {order.city}\n\n"
+            f"Area: {safe(order.address)}\n"
+            f"District: {safe(order.city)}\n\n"
             f"Product list:\n"
             + "\n".join(lines) +
             f"\n\nTotal Products: {total_qty} pcs"
+            + (f"\n\nNote from customer: {safe(order.notes)}" if order.notes else "")
         )
-        SlackClient(token=SLACK_BOT_TOKEN).chat_postMessage(channel=SLACK_CHANNEL, text=text)
-        print(f"Slack: order #{order.id} notification sent", file=sys.stderr)
     except Exception as e:
         print(f"Slack error for order #{order.id}: {e}", file=sys.stderr)
+        return
+    oid = order.id
+
+    def send():
+        for wait in (0, 5, 20):
+            time.sleep(wait)
+            try:
+                SlackClient(token=SLACK_BOT_TOKEN, timeout=15).chat_postMessage(channel=SLACK_CHANNEL, text=text)
+                print(f"Slack: order #{oid} notification sent", file=sys.stderr)
+                return
+            except Exception as e:
+                print(f"Slack error for order #{oid}: {e}", file=sys.stderr)
+    return send
 
 
 def send_order_confirmation_email(order, items):
@@ -447,7 +513,7 @@ def send_order_confirmation_email(order, items):
     try:
         rows = "".join(
             f"<tr>"
-            f"<td style='padding:8px 12px; border-bottom:1px solid #e2e8f0;'>{item['name']}</td>"
+            f"<td style='padding:8px 12px; border-bottom:1px solid #e2e8f0;'>{escape(item['name'])}</td>"
             f"<td style='padding:8px 12px; border-bottom:1px solid #e2e8f0; text-align:center;'>{item['qty']}</td>"
             f"<td style='padding:8px 12px; border-bottom:1px solid #e2e8f0; text-align:right;'>৳{item['price']:.0f}</td>"
             f"</tr>"
@@ -459,7 +525,7 @@ def send_order_confirmation_email(order, items):
             <h1 style="color:#fff; margin:0; font-size:1.4rem;">Bohubrihi Organics</h1>
           </div>
           <div style="padding:24px;">
-            <h2 style="font-size:1.15rem; margin-top:0;">Thank you, {order.customer_name}!</h2>
+            <h2 style="font-size:1.15rem; margin-top:0;">Thank you, {escape(order.customer_name)}!</h2>
             <p>Your order <strong>#{order.id}</strong> has been received and is being processed.</p>
             <table style="width:100%; border-collapse:collapse; margin:16px 0;">
               <thead>
@@ -478,7 +544,7 @@ def send_order_confirmation_email(order, items):
               </tfoot>
             </table>
             <h3 style="font-size:1rem; margin-bottom:6px;">Delivery Address</h3>
-            <p style="margin:0; color:#475569;">{order.address}<br>{order.city}<br>{order.customer_phone}</p>
+            <p style="margin:0; color:#475569;">{escape(order.address)}<br>{escape(order.city)}<br>{order.customer_phone}</p>
           </div>
           <div style="background:#f8fafc; padding:16px 24px; text-align:center; font-size:.82rem; color:#64748b;">
             Bohubrihi Organic Skincare &middot; Cash on Delivery across Bangladesh
@@ -490,20 +556,23 @@ def send_order_confirmation_email(order, items):
         msg['From'] = SMTP_FROM
         msg['To'] = order.customer_email
         msg.attach(MIMEText(html, 'html'))
-
-        port = int(SMTP_PORT)
-        if port == 465:
-            with smtplib.SMTP_SSL(SMTP_HOST, port) as server:
-                server.login(SMTP_USER, SMTP_PASSWORD)
-                server.sendmail(SMTP_FROM, [order.customer_email], msg.as_string())
-        else:
-            with smtplib.SMTP(SMTP_HOST, port) as server:
-                server.starttls()
-                server.login(SMTP_USER, SMTP_PASSWORD)
-                server.sendmail(SMTP_FROM, [order.customer_email], msg.as_string())
-        print(f"Email: confirmation sent for order #{order.id} to {order.customer_email}", file=sys.stderr)
     except Exception as e:
         print(f"Email error for order #{order.id}: {e}", file=sys.stderr)
+        return
+    oid, to = order.id, order.customer_email
+
+    def send():
+        port = int(SMTP_PORT)
+        try:
+            with (smtplib.SMTP_SSL if port == 465 else smtplib.SMTP)(SMTP_HOST, port, timeout=20) as server:
+                if port != 465:
+                    server.starttls()
+                server.login(SMTP_USER, SMTP_PASSWORD)
+                server.sendmail(SMTP_FROM, [to], msg.as_string())
+            print(f"Email: confirmation sent for order #{oid}", file=sys.stderr)
+        except Exception as e:
+            print(f"Email error for order #{oid}: {e}", file=sys.stderr)
+    return send
 
 
 def allowed_file(filename):
@@ -667,12 +736,15 @@ def sized_image_url(image, width=None, quality=None):
     return image_url(image)
 
 
-def hash_password(pw):
-    return hashlib.sha256(pw.encode()).hexdigest()
-
-
-def check_password(pw, h):
-    return hash_password(pw) == h
+def check_password(user, pw):
+    """Accounts made before December 2026 have an older, weaker hash. It is replaced at the next login."""
+    if re.fullmatch(r'[0-9a-f]{64}', user.password_hash):
+        if not hmac.compare_digest(hashlib.sha256(pw.encode()).hexdigest(), user.password_hash):
+            return False
+        user.password_hash = generate_password_hash(pw)
+        db.session.commit()
+        return True
+    return check_password_hash(user.password_hash, pw)
 
 
 def saved_admin_password_hash():
@@ -814,6 +886,9 @@ def seed_data():
 
 # ─── Store Routes ────────────────────────────────────────────────────────────
 
+OLD_CATEGORIES = {'creams': '/shop?category=face-care', 'gift-sets': '/sets'}
+
+
 def _with_card_data(query):
     """Load what a product card needs in a fixed number of queries, not a few per product."""
     return query.options(selectinload(Product.category), selectinload(Product.variants))
@@ -848,6 +923,9 @@ def shop():
     # The filter in the URL is applied here too, so links work before the script runs.
     categories = Category.query.order_by(Category.sort_order).all()
     active_cat = next((c for c in categories if c.slug == request.args.get('category')), None)
+    if request.args.get('category') and (not active_cat or active_cat.id not in filled_sections()['categories']):
+        # Categories the shop used to have. Facebook and Google still link to them.
+        return redirect(request.script_root + OLD_CATEGORIES.get(request.args['category'], '/shop'))
     concern = next((c for c in storefront.CONCERNS if c['slug'] == request.args.get('concern')), None)
     search = request.args.get('q', '').strip()
     products = _with_card_data(Product.query).filter_by(in_stock=True).all()
@@ -945,7 +1023,13 @@ def _related_products(product, limit=4):
 @app.route('/product/<int:pid>')
 @cached_page(unless=lambda: bool(session.get('_flashes')))
 def product_detail(pid):
-    product = Product.query.get_or_404(pid)
+    product = db.session.get(Product, pid)
+    if not product and pid < (db.session.query(db.func.max(Product.id)).scalar() or 0):
+        return redirect(url_for('shop'), 301)  # a product that was deleted
+    if not product:
+        abort(404)
+    if not product.in_stock:  # not for good: it may be sold again
+        return redirect(url_for('shop', category=product.category.slug))
     variants = ProductVariant.query.filter_by(product_id=pid).order_by(ProductVariant.sort_order).all()
     product_images = ProductImage.query.filter_by(product_id=pid).order_by(ProductImage.sort_order).all()
     related = _related_products(product)
@@ -970,7 +1054,9 @@ def product_detail(pid):
 @app.route('/bundle/<int:bid>')
 @cached_page()
 def bundle_detail(bid):
-    bundle = Bundle.query.get_or_404(bid)
+    bundle = db.session.get(Bundle, bid)
+    if not bundle or not bundle.in_stock:
+        return redirect(url_for('sets'))
     return render_template('store/bundle.html', bundle=bundle)
 
 
@@ -986,9 +1072,9 @@ def submit_review(pid):
     if not name or not 1 <= rating <= 5:
         flash(T('নাম আর কয় স্টার দেবেন, দুটোই দিন।', 'Please give your name and a star rating.'), 'error')
         return redirect(url_for('product_detail', pid=pid))
-    db.session.add(Review(product_id=pid, customer_name=name,
-                          rating=rating, comment=comment))
-    db.session.commit()
+    if not too_many('review', 5, 60):  # a robot gets the same thank you, but nothing is saved
+        db.session.add(Review(product_id=pid, customer_name=name[:100], rating=rating, comment=comment[:3000]))
+        db.session.commit()
     flash(T('ধন্যবাদ! আমরা দেখে নিয়ে রিভিউটা এখানে দেখাব।', 'Thank you! Your review will appear once we have checked it.'), 'success')
     return redirect(url_for('product_detail', pid=pid))
 
@@ -1103,6 +1189,9 @@ def render_checkout(updated_cart=None):
                            weights=weights)
 
 
+_ordering = threading.Lock()
+
+
 @app.route('/checkout', methods=['GET', 'POST'])
 def checkout():
     if request.method == 'POST':
@@ -1124,24 +1213,32 @@ def checkout():
         if not phone:
             flash(T('মোবাইল নম্বরটা ঠিক নেই। ০১ দিয়ে শুরু ১১ সংখ্যার নম্বর দিন।', 'That mobile number does not look right. Enter 11 digits starting with 01.'), 'error')
             return render_checkout()
-        total = subtotal + order_charges(items, zone)
-        order = Order(
-            customer_name=request.form['name'],
-            customer_email=request.form.get('email', '').strip(),
-            customer_phone=phone,
-            address=request.form['address'],
-            city=request.form.get('city', '').strip() or ('Dhaka' if zone == 'dhaka' else ''),
-            items_json=json.dumps(items),
-            total=total,
-            notes=request.form.get('notes', '')
-        )
-        if session.get('user_id'):
-            order.user_id = session['user_id']
-        db.session.add(order)
-        db.session.commit()
-        notify_slack_order(order, items)
-        send_order_confirmation_email(order, items)
-        session['my_orders'] = (session.get('my_orders', []) + [order.id])[-10:]
+        def typed(field, longest):
+            return request.form.get(field, '').strip()[:longest]
+        name, address = typed('name', 200), typed('address', 1000)
+        city = typed('city', 100) or ('Dhaka' if zone == 'dhaka' else '')
+        if not name or not address or not city or zone not in DELIVERY_FEES:
+            flash(T('নাম, এলাকা আর পুরো ঠিকানা দিন।', 'Please give your name, area and full address.'), 'error')
+            return render_checkout()
+        order = Order(customer_name=name, customer_email=typed('email', 200), customer_phone=phone,
+                      address=address, city=city, items_json=json.dumps(items),
+                      total=subtotal + order_charges(items, zone), notes=typed('notes', 2000),
+                      user_id=session.get('user_id'))
+        with _ordering:
+            # A second tap on the button sends the same order again. It gets the first one back.
+            first = Order.query.filter(Order.customer_phone == phone, Order.customer_name == name, Order.address == address,
+                                       Order.items_json == order.items_json, Order.total == order.total,
+                                       Order.status != 'cancelled',
+                                       Order.created_at > datetime.utcnow() - timedelta(minutes=10)).first()
+            if not first:
+                db.session.add(order)
+                db.session.commit()
+        if first:
+            order = first
+        else:
+            after_order(order, items)
+        if order.id not in session.get('my_orders', []):
+            session['my_orders'] = (session.get('my_orders', []) + [order.id])[-10:]
         return redirect(url_for('order_success', oid=order.id))
     return render_checkout()
 
@@ -1185,12 +1282,14 @@ def privacy():
 
 
 @app.route('/blog')
+@cached_page()
 def blog_index():
     posts = BlogPost.query.filter_by(published=True).order_by(BlogPost.created_at.desc()).all()
     return render_template('store/blog.html', posts=posts)
 
 
 @app.route('/blog/<slug>')
+@cached_page()
 def blog_post(slug):
     post = BlogPost.query.filter_by(slug=slug, published=True).first_or_404()
     return render_template('store/blog_post.html', post=post)
@@ -1198,6 +1297,27 @@ def blog_post(slug):
 
 @app.route('/sitemap.xml')
 def sitemap():
+    response = make_response(copies.data('sitemap', _sitemap))
+    response.mimetype = 'application/xml'
+    return response
+
+
+@app.route('/products.xml')
+def product_feed():
+    """The product list for Google Merchant Center and a Facebook catalogue. They read it by themselves every day."""
+    response = make_response(copies.data('product_feed', _product_feed))
+    response.mimetype = 'application/xml'
+    return response
+
+
+def _product_feed():
+    # The ids are the ones store.js reports, so an ad can show what someone looked at.
+    products = _with_card_data(Product.query).filter_by(in_stock=True).order_by(Product.id).all()
+    return render_template('products.xml', products=[p for p in products if p.image],
+                           in_english=lambda name, text: product_text.in_english(name, text, product_text.description))
+
+
+def _sitemap():
     """Every page worth finding, in both languages, for Google Search Console."""
     full = filled_sections()
     pages = [('/', '', None), ('/shop', '', None)]
@@ -1212,9 +1332,7 @@ def sitemap():
         pages.append(('/blog', '', None))
         pages += [(f'/blog/{p.slug}', '', None) for p in BlogPost.query.filter_by(published=True).all()]
     pages += [(path, '', None) for path in ('/customers', '/about', '/faq', '/shipping', '/returns')]
-    response = make_response(render_template('sitemap.xml', pages=pages))
-    response.mimetype = 'application/xml'
-    return response
+    return render_template('sitemap.xml', pages=pages)
 
 
 @app.route('/robots.txt')
@@ -1228,8 +1346,25 @@ def robots():
 def not_found(error):
     if request.path.startswith(('/static/', '/admin')):
         return error
-    products = _with_card_data(Product.query).filter_by(in_stock=True).all()
-    return render_template('store/404.html', popular=_popular(products)[:4]), 404
+    # Robots ask for many addresses that don't exist, so this page is kept ready too.
+    key = f'404|{visitor_lang()}|{request.script_root}'
+    page = cache.get(key)
+    if page is None:
+        products = _with_card_data(Product.query).filter_by(in_stock=True).all()
+        page = render_template('store/404.html', popular=_popular(products)[:4])
+        cache.set(key, page, timeout=3600)
+    return page, 404
+
+
+@app.errorhandler(500)
+def broken(error):
+    """Something failed on our side. Uses no database, because that may be what failed."""
+    return f'''<!DOCTYPE html><html lang="{visitor_lang()}"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Bohubrihi Organics</title>
+<body style="font:18px/1.6 'Nirmala UI',system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 20px;color:#22301a;background:#fbfcfa">
+<h1 style="font-size:1.6rem">{T('একটা সমস্যা হয়েছে', 'Something went wrong')}</h1>
+<p>{T('একটু পরে আবার চেষ্টা করুন। আপনার কার্ট ঠিক আছে।', 'Please try again in a moment. Your cart is still there.')}</p>
+<p><a href="" style="color:#2d3b21;font-weight:600">{T('আবার চেষ্টা করুন', 'Try again')}</a> · <a href="https://m.me/bohubrihicosmeticsofficial1908" style="color:#2d3b21;font-weight:600">{T('মেসেঞ্জারে অর্ডার করুন', 'Order on Messenger')}</a></p>''', 500
 
 
 @app.route('/order-success/<int:oid>')
@@ -1254,6 +1389,8 @@ def store_register():
         confirm_password = request.form.get('confirm_password', '')
         if not name or not email or not password:
             flash(T('সব ঘর পূরণ করুন।', 'Please fill in all fields.'), 'error')
+        elif len(name) > 200 or len(email) > 200 or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
+            flash(T('ইমেইল ঠিকানাটা ঠিক নেই।', 'That email address does not look right.'), 'error')
         elif password != confirm_password:
             flash(T('দুইবার লেখা পাসওয়ার্ড মেলেনি।', 'Passwords do not match.'), 'error')
         elif len(password) < 6:
@@ -1261,7 +1398,7 @@ def store_register():
         elif User.query.filter_by(email=email).first():
             flash(T('এই ইমেইলে একটা একাউন্ট আগে থেকেই আছে।', 'An account with this email already exists.'), 'error')
         else:
-            user = User(name=name, email=email, password_hash=hash_password(password))
+            user = User(name=name, email=email, password_hash=generate_password_hash(password))
             db.session.add(user)
             db.session.commit()
             session['user_id'] = user.id
@@ -1278,12 +1415,16 @@ def store_login():
         email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
         user = User.query.filter_by(email=email).first()
-        if user and check_password(password, user.password_hash):
+        if too_many(f'login {email}', 10, 15, add=False):
+            flash(T('অনেকবার চেষ্টা হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন।', 'Too many tries. Please try again in 15 minutes.'), 'error')
+            return render_template('store/login.html', next_url=request.form.get('next', ''))
+        if user and check_password(user, password):
             session['user_id'] = user.id
             next_url = request.form.get('next', '')
             # Only pages of this site: a link could otherwise send people to a fake one after login.
             safe = re.match(r'/(?![/\\])[^\s\\]*$', next_url)
             return redirect(next_url if safe else url_for('store_account'))
+        too_many(f'login {email}', 10, 15)
         flash(T('ইমেইল বা পাসওয়ার্ড মেলেনি।', 'Invalid email or password.'), 'error')
     next_url = request.args.get('next', '')
     return render_template('store/login.html', next_url=next_url)
@@ -1316,12 +1457,15 @@ def admin_login():
     error = None
     if request.method == 'POST':
         pw = request.form.get('password', '')
+        if too_many('admin login', 10, 15, add=False):
+            return render_template('admin/login.html', error='Too many tries. Wait 15 minutes and try again.'), 429
         if check_admin_password(pw):
             session['admin_logged_in'] = True
             return redirect(url_for('admin_dashboard'))
         if len(ADMIN_PASSWORD) < MIN_ADMIN_PASSWORD_LENGTH:
             error = f'Admin login is off until ADMIN_PASSWORD ({MIN_ADMIN_PASSWORD_LENGTH}+ characters) is set on the server.'
         else:
+            too_many('admin login', 10, 15)
             error = 'Wrong password. Try again.'
     return render_template('admin/login.html', error=error)
 
@@ -1445,6 +1589,12 @@ def admin_edit_product(pid):
 @admin_required
 def admin_delete_product(pid):
     product = Product.query.get_or_404(pid)
+    used = Bundle.query.join(BundleItem).filter(BundleItem.product_id == pid).first()
+    if used:
+        flash(f'"{product.name}" is part of the set "{used.name}". Take it out of the set first, or untick "in stock" to hide it.', 'error')
+        return redirect(url_for('admin_products'))
+    Review.query.filter_by(product_id=pid).delete()
+    ProductFAQ.query.filter_by(product_id=pid).delete()
     delete_uploaded_image(product.image)
     for img in product.images:
         delete_uploaded_image(img.image_url)
@@ -2239,6 +2389,9 @@ def admin_catalog_backup():
     return response
 
 
+app.config['TOO_MANY'] = too_many
+insights.setup(app, db, Order, admin_required)
+
 with app.app_context():
     db.create_all()
     with db.engine.connect() as conn:
@@ -2267,6 +2420,7 @@ if 'gunicorn' in sys.modules:  # the real web server, not a script that imports 
     def _start():
         import sync_catalog
         sync_catalog.update_once('new-website-2026-12')
+        sync_catalog.update_pages()
         copies.clear()
     # In the background, because the server stops a start that takes longer than 30 seconds.
     threading.Thread(target=_start, daemon=True).start()

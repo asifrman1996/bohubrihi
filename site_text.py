@@ -35,9 +35,13 @@ PAGES = {
 <h2 lang="bn">একাউন্ট খুললে</h2><p lang="bn">আপনার নাম আর ইমেইল রাখি। পাসওয়ার্ড এমনভাবে রাখা হয় যে আমরাও সেটা দেখতে পাই না।</p>
 <h2 lang="bn">Facebook আর Google</h2><p lang="bn"><b>Facebook Pixel:</b> আপনি কোন প্রোডাক্ট দেখেছেন, কার্টে কী রেখেছেন আর কী অর্ডার করেছেন তা Facebook জানতে পারে। ফর্মে নাম, নম্বর, ইমেইল বা জেলা লিখলে Facebook সেটা সরাসরি না নিয়ে কোড বানিয়ে (hash করে) নিতে পারে, যাতে আপনার Facebook একাউন্টের সাথে মেলাতে পারে। এতে আমাদের বিজ্ঞাপন কেমন চলছে বোঝা যায়, আর Facebook আপনাকে আমাদের বিজ্ঞাপন দেখাতে পারে।</p>
 <p lang="bn"><b>Google Analytics:</b> কতজন এসেছেন, কোথা থেকে এসেছেন, কোন পেজ আর প্রোডাক্ট দেখেছেন, কী খুঁজেছেন আর অর্ডারের কোন ধাপ পর্যন্ত গেছেন তা বোঝা যায়। আপনার নাম, নম্বর বা ঠিকানা আমরা Google Analytics-এ পাঠাই না।</p>
-<h2 lang="bn">আরেকটা কথা</h2><p lang="bn">সাইটের লেখার ফন্ট Google থেকে আসে, তাই ফন্ট দেখানোর সময় Google আপনার ইন্টারনেট ঠিকানা (IP) দেখতে পায়।</p>
+<p lang="bn"><b>আমাদের নিজের হিসাব:</b> কোন পেজ খোলা হয়, কী খোঁজা হয় আর অর্ডারের কোন ধাপে মানুষ থেমে যান, তা আমরা নিজেরাও গুনি। আপনার ফোনে একটা এলোমেলো কোড সেভ থাকে, তাতে নাম, নম্বর বা ঠিকানা থাকে না। নিচের বাটনে ট্র্যাকিং বন্ধ করলে এটাও বন্ধ হয়।</p>
 <h2 lang="bn">নিজের তথ্য নিয়ে কিছু বলতে চাইলে</h2><p lang="bn">আপনার তথ্য দেখতে, ঠিক করতে বা মুছতে চাইলে <a href="{_CHAT}" target="_blank" rel="noopener">মেসেঞ্জারে লিখুন</a>।</p>''',
 }
+
+# Earlier versions of these texts. A page that still has one is updated when the server starts;
+# a page that was edited in the admin is left alone.
+OLD_PAGES = {'e4ec872897bf'}  # privacy, before our own visit count
 
 PAGES_EN = {
     'about': '''<p>Bohubrihi Organics is a Bangladeshi skincare and haircare brand. Our range has more than 60 products for skin, hair and body, all made by hand.</p>
@@ -59,7 +63,7 @@ PAGES_EN = {
 <h2>If you open an account</h2><p>We keep your name and email. Your password is stored in a way that even we can't read.</p>
 <h2>Facebook and Google</h2><p><b>Facebook Pixel:</b> Facebook can learn which products you viewed, what you put in your cart and what you ordered. If you type a name, number, email or district into a form, Facebook may take it as a scrambled code (a hash), not as you typed it, to match it with your Facebook account. This tells us how our ads are doing and lets Facebook show you our ads.</p>
 <p><b>Google Analytics:</b> we see how many people came, from where, which pages and products they viewed, what they searched for and how far they got in ordering. We don't send your name, number or address to Google Analytics.</p>
-<h2>One more thing</h2><p>The site's fonts come from Google, so Google sees your internet address (IP) when they load.</p>
+<p><b>Our own count:</b> we also count which pages are opened, what is searched for and where people stop while ordering. A random code is saved on your phone for this, with no name, number or address in it. Switching tracking off below stops this too.</p>
 <h2>Questions about your data</h2><p>To see, correct or delete your data, <a href="{_CHAT}" target="_blank" rel="noopener">message us</a>.</p>''',
 }
 

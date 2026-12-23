@@ -7,7 +7,7 @@
 {% if concern %}{% set ns = namespace(list=[]) %}{% for p in products if concern in storefront.concerns_for(p.name) %}{% set ns.list = ns.list + [p] %}{% endfor %}{% set shown = ns.list %}{% endif %}
 {% block title %}{% if concern %}{{ T(concern.bn ~ 'র জন্য প্রোডাক্ট ও দাম' if concern.bn[-1:] in 'ািীুূৃেৈোৌ' else concern.bn ~ 'ের জন্য প্রোডাক্ট ও দাম', concern.en ~ ' products and prices in Bangladesh') }}{% elif active_cat %}{{ T(cat_name(active_cat) ~ ': সব প্রোডাক্ট ও দাম', cat_name(active_cat) ~ ' products and prices in Bangladesh') }}{% else %}{{ T('সব প্রোডাক্ট ও দাম', 'All products and prices in Bangladesh') }}{% endif %} | Bohubrihi Organics{% endblock %}
 {% block description %}{{ seo.intro(slug, lang) or T('বাংলাদেশে হাতে তৈরি ত্বক, চুল আর শরীরের যত্ন।', 'Skin, hair and body care, handmade in Bangladesh.') }} {% for p in shown[:3] %}{{ show_name(p.name) }} ৳{{ p.price|int }}{{ ', ' if not loop.last }}{% endfor %}{{ T('। সারা দেশে ক্যাশ অন ডেলিভারি।', '. Cash on delivery all over Bangladesh.') }}{% endblock %}
-{% block head %}{% if slug %}<script type="application/ld+json">{{ seo.breadcrumbs((T('সব প্রোডাক্ট', 'Shop'), seo.address('/shop', lang)), (title, page_address(lang, ('?concern=' if concern else '?category=') ~ slug)))|tojson }}</script>{% endif %}{% endblock %}
+{% block head %}{% if slug %}<script type="application/ld+json">{{ seo.breadcrumbs((T('সব প্রোডাক্ট', 'Shop'), seo.address('/shop', address_lang)), (title, page_address(address_lang, ('?concern=' if concern else '?category=') ~ slug)))|tojson }}</script>{% endif %}{% endblock %}
 
 {% block content %}
 <div class="wrap shop" id="shop">

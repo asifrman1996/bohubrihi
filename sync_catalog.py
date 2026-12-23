@@ -16,7 +16,8 @@ from datetime import datetime
 
 import product_text as pt
 import storefront as sf
-from site_text import ANNOUNCEMENT, PAGES
+from product_text import fingerprint
+from site_text import ANNOUNCEMENT, OLD_PAGES, PAGES
 from app import (app, db, Bundle, BundleItem, CatalogBackup, Category, Page, Product, ProductFAQ, ProductImage,
                  ProductVariant, SiteSetting, Testimonial, _seed_product_faqs)
 
@@ -160,6 +161,15 @@ def update_once(name):
             app.logger.exception('Catalog update %s failed; nothing was changed', name)
             return
         _seed_product_faqs()
+
+
+def update_pages():
+    with app.app_context():
+        for slug, body in PAGES.items():
+            page = db.session.get(Page, slug)
+            if page and fingerprint(page.body) in OLD_PAGES:
+                page.body = body
+        db.session.commit()
 
 
 if __name__ == '__main__':

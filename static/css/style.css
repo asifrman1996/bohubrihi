@@ -27,6 +27,7 @@ body { --tint: var(--sky-pale); --deep: var(--forest); }
 .t-soaps { --tint: #fbe6b8; --deep: #785000; }
 .t-sets { --tint: #e2dff5; --deep: #443d92; }
 
+:lang(bn) { --head: 'Noto Serif Bengali', 'Nirmala UI', Georgia, serif; }  /* narrow enough that headings keep their lines until our font arrives */
 * { box-sizing: border-box; margin: 0; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: 90px; }
 body { font: 400 1.0625rem/1.55 var(--font); color: var(--ink); background: var(--paper); overflow-x: hidden; }
