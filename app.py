@@ -1404,6 +1404,22 @@ def _product_feed():
                            in_english=lambda name, text: product_text.in_english(name, text, product_text.description))
 
 
+@app.route('/prices.json')
+def price_feed():
+    """Every size of every product on sale with today's price. The staff area reads it, so its price list is never old."""
+    response = make_response(copies.data('price_feed' + offers.stamp(), _price_feed))
+    response.mimetype = 'application/json'
+    return response
+
+
+def _price_feed():
+    products = _with_card_data(Product.query).filter_by(in_stock=True).order_by(Product.name).all()
+    size = lambda label, x: dict(size=label or '', price=round(x.price), usual=round(x.full_price))
+    return json.dumps(dict(products=[
+        dict(name=p.name, part=c.name, sizes=[size(v.label, v) for v in sorted(p.variants, key=lambda v: v.sort_order or 0) if v.in_stock] or [size(p.weight, p)])
+        for c in Category.query.order_by(Category.sort_order).all() for p in products if p.category_id == c.id]), ensure_ascii=False)
+
+
 def _sitemap():
     """Every page worth finding, in both languages, for Google Search Console."""
     full = filled_sections()
