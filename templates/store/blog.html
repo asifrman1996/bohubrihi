@@ -1,11 +1,12 @@
 {% extends 'base.html' %}
 {% block title %}{{ T('ব্লগ', 'Blog') }} | Bohubrihi Organics{% endblock %}
+{% block description %}{{ T('চুল, ত্বক আর শরীরের যত্ন নিয়ে সহজ গাইড: কোনটা বেছে নেবেন, কীভাবে আর কতবার ব্যবহার করবেন।', 'Simple guides to hair, skin and body care: what to choose, how to use it and how often.') }}{% endblock %}
 {% block content %}
 <div class="wrap page">
   <h1>{{ T('ব্লগ', 'Blog') }}</h1>
   <div class="posts">
-    {% for post in posts %}
-    <a href="{{ url_for('blog_post', slug=post.slug) }}">{% if post.cover_image %}<img src="{{ sized_image_url(post.cover_image, 440) }}" alt="" loading="lazy">{% endif %}<small>{{ post.created_at.strftime('%d %b %Y') }}</small><h2>{{ post.title }}</h2></a>
+    {% for post, title in posts %}
+    <a href="{{ url_for('blog_post', slug=post.slug) }}">{% if post.cover_image %}<img src="{{ sized_image_url(post.cover_image, 440) }}" alt="" loading="lazy">{% endif %}<h2>{{ title }}</h2></a>
     {% else %}<p>{{ T('এখনো কোনো লেখা নেই।', 'No posts yet.') }}</p>{% endfor %}
   </div>
 </div>

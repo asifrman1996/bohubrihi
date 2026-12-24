@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% from 'store/_cards.html' import product_card, set_card with context %}
-{% block title %}{{ T('চুল, মুখ আর ব্রণের যত্নের সেট ও দাম', 'Hair, face and acne care sets and prices in Bangladesh') }} | Bohubrihi Organics{% endblock %}
+{% block title %}{{ T('চুল, মুখ আর ব্রণের যত্নের সেট ও দাম', 'Hair, face and acne care sets and prices in Bangladesh') }} | Bohubrihi{% endblock %}
 {% block description %}{% for b in bundles %}{{ show_name(b.name) }} ৳{{ b.price|int }}{{ ', ' if not loop.last }}{% endfor %}{{ T('। একসাথে ব্যবহারের জন্য সাজানো, সারা দেশে ক্যাশ অন ডেলিভারি।', '. Made to be used together, cash on delivery all over Bangladesh.') }}{% endblock %}
 
 {% block content %}

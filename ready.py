@@ -22,13 +22,14 @@ class Ready:
         self.version = 0      # goes up when the admin saves, so a copy made before that is never stored
         self.busy = set()
         self.lock = threading.Lock()
+        self.renewing = threading.Semaphore(1)  # renewing many pages at once used up the database's connections
         self.warm_paths = None
 
     def _store(self, key, value, version):
         if version == self.version:
             self.cache.set(key, (time.time(), value), timeout=KEEP)
 
-    def _in_background(self, key, work):
+    def _in_background(self, key, work, queue=True):
         with self.lock:
             if key in self.busy:
                 return
@@ -36,7 +37,11 @@ class Ready:
 
         def run():
             try:
-                work()
+                if queue:
+                    with self.renewing:
+                        work()
+                else:
+                    work()
             except Exception:
                 self.app.logger.exception('Could not renew %s', key)
             finally:
@@ -111,4 +116,4 @@ class Ready:
                         return
                     self._visit(path, lang)
                     time.sleep(.3)
-        self._in_background(f'warm {version}', run)
+        self._in_background(f'warm {version}', run, queue=False)

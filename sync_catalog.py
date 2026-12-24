@@ -14,11 +14,12 @@ import re
 import sys
 from datetime import datetime
 
+import posts
 import product_text as pt
 import storefront as sf
 from product_text import fingerprint
 from site_text import ANNOUNCEMENT, OLD_PAGES, PAGES
-from app import (app, db, Bundle, BundleItem, CatalogBackup, Category, Page, Product, ProductFAQ, ProductImage,
+from app import (app, db, BlogPost, Bundle, BundleItem, CatalogBackup, Category, Page, Product, ProductFAQ, ProductImage,
                  ProductVariant, SiteSetting, Testimonial, _seed_product_faqs)
 
 # The three answers the old site added to every product. They promise 7-day returns.
@@ -169,6 +170,26 @@ def update_pages():
             page = db.session.get(Page, slug)
             if page and fingerprint(page.body) in OLD_PAGES:
                 page.body = body
+        db.session.commit()
+
+
+def add_guides():
+    """Put each guide of posts.py on the blog once. Editing or deleting it in the admin is final."""
+    with app.app_context():
+        saved = db.session.get(SiteSetting, 'guides_added')
+        done = json.loads(saved.value or '[]') if saved else []
+        now = datetime.utcnow()  # one time for all, so the blog keeps this order
+        for guide in posts.POSTS:
+            if guide['slug'] in done:
+                continue
+            if not BlogPost.query.filter_by(slug=guide['slug']).first():
+                db.session.add(BlogPost(slug=guide['slug'], title=guide['title'][0], body=guide['body'][0], published=True, created_at=now,
+                                        cover_image=f"products/{guide['picture']}.webp"))
+            done.append(guide['slug'])
+        if not saved:
+            saved = SiteSetting(key='guides_added')
+            db.session.add(saved)
+        saved.value = json.dumps(done)
         db.session.commit()
 
 

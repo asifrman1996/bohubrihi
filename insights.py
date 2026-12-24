@@ -1,7 +1,7 @@
 """Admin > Insights: what visitors do in the shop and where they stop.
 
 base.html and store.js send one small message per page to /count. A visitor is a random code kept in
-their own browser. Names, phone numbers and addresses are never part of it.
+their own browser. The step 'left' carries the seconds and the percentage of the page seen. Names, phone numbers and addresses are never part of it.
 """
 import json
 import re
@@ -12,11 +12,12 @@ from flask import render_template, request, session
 NAMES = {'page_view', 'view_item_list', 'view_item', 'add_to_cart', 'remove_from_cart', 'view_cart', 'begin_checkout',
          'checkout_step', 'checkout_prefilled', 'checkout_error', 'add_shipping_info', 'purchase', 'search', 'search_none',
          'contact', 'order_again', 'suggestion_added', 'language', 'install_tapped', 'app_installed', 'opened_as_app',
-         'shown', 'error'}
+         'shown', 'error', 'visit', 'left', 'view_photo', 'choose_size', 'open_section'}
 ROBOT = re.compile(r'bot|crawl|spider|headless|lighthouse|facebookexternalhit|preview', re.I)
 KEEP_DAYS = 400
 STEPS = [('page_view', 'Came to the website'), ('view_item', 'Opened a product'), ('add_to_cart', 'Added to cart'),
          ('begin_checkout', 'Opened the order form'), ('add_shipping_info', 'Chose a delivery area'), ('purchase', 'Ordered')]
+HOURS = ['Midnight to 3 am', '3 to 6 am', '6 to 9 am', '9 am to noon', 'Noon to 3 pm', '3 to 6 pm', '6 to 9 pm', '9 pm to midnight']
 FIELDS = [('name', 'Name'), ('phone', 'Mobile number'), ('zone', 'Delivery area'), ('city', 'District'), ('address', 'Address')]
 
 
@@ -27,6 +28,44 @@ def source_name(host):
         if part in host:
             return name
     return {'direct': 'Direct or unknown', 'ig': 'Instagram', '': 'Direct or unknown'}.get(host, host[:40])
+
+
+# What a step in someone's visit is called. {} is the item sent with it.
+SAID = {'visit': 'Came by: {}', 'view_item': 'Opened {}', 'choose_size': 'Chose the size {}', 'view_photo': 'Looked at another photo', 'open_section': 'Opened to read: {}',
+        'add_to_cart': 'Added {} to the cart', 'remove_from_cart': 'Took {} out of the cart', 'view_cart': 'Looked at the cart',
+        'begin_checkout': 'Opened the order form', 'checkout_prefilled': 'Details were filled in from last time', 'add_shipping_info': None,
+        'purchase': 'ORDERED', 'search': 'Searched for {}', 'search_none': 'Searched for {}, found nothing', 'contact': 'Tapped Messenger',
+        'order_again': 'Tapped Order again', 'suggestion_added': 'Took the suggestion {}', 'install_tapped': 'Tapped Keep on your phone',
+        'app_installed': 'Installed the app', 'opened_as_app': 'Opened it as an app', 'error': 'An error happened: {}'}
+PAGES = {'/': 'the home page', '/shop': 'the shop', '/sets': 'the sets', '/cart': 'the cart page', '/order-success': 'the thank you page',
+         '/customers': 'customer reviews', '/blog': 'the blog', '/shipping': 'the delivery page', '/returns': 'the returns page', '/faq': 'the questions page',
+         '/about': 'About us', '/privacy': 'the privacy page'}
+
+
+def in_words(name, item):
+    """One step of a visit in plain words, or None if another step already says it."""
+    if name == 'page_view':
+        path, _, part = item.removeprefix('/en').partition(' ')
+        path = path or '/'
+        if path.startswith(('/product/', '/bundle/', '/checkout')):
+            return None
+        if path.startswith('/blog/'):
+            return 'Read the guide ' + path[6:].replace('-', ' ')
+        return 'Opened ' + (part.replace('-', ' ') + ' in the shop' if part else PAGES.get(path, path))
+    if name == 'left':
+        seconds, _, seen = item.partition(' ')
+        if not (seconds.isdigit() and seen.isdigit()):
+            return None
+        s = int(seconds)
+        return f"Stayed {f'{s // 60} min {s % 60} s' if s >= 60 else f'{s} s'}, saw {seen}% of the page"
+    if name == 'checkout_step':
+        return 'Filled in: ' + dict(FIELDS).get(item, item)
+    if name == 'checkout_error':
+        return 'Tried to order, but this was empty or wrong: ' + dict(FIELDS).get(item, item)
+    if name == 'language':
+        return 'Changed the language'
+    said = SAID.get(name)
+    return said and ' '.join(said.format(item).split())
 
 
 def setup(app, db, Order, admin_required):
@@ -109,13 +148,55 @@ def setup(app, db, Order, admin_required):
         bought = dict(db.session.query(E.source, people).filter(E.at >= since, E.name == 'purchase').group_by(E.source).all())
         sources = [(s, p, bought.get(s, 0)) for s, p in came]
 
+        # The latest visitors, step by step.
+        who = request.args.get('who', '')
+        has = lambda name: db.session.query(E.visitor).filter(E.at >= since, E.name == name)
+        latest = db.session.query(E.visitor, db.func.max(E.id)).filter(E.at >= since)
+        if who == 'ordered':
+            latest = latest.filter(E.visitor.in_(has('purchase')))
+        elif who == 'cart':
+            latest = latest.filter(E.visitor.in_(has('add_to_cart')), E.visitor.notin_(has('purchase')))
+        elif who == 'form':
+            latest = latest.filter(E.visitor.in_(has('begin_checkout')), E.visitor.notin_(has('purchase')))
+        latest = [v for v, _ in latest.group_by(E.visitor).order_by(db.func.max(E.id).desc()).limit(30)]
+        found = {v: [] for v in latest}
+        for e in E.query.filter(E.at >= since, E.visitor.in_(latest)).order_by(E.id) if latest else []:
+            found[e.visitor].append(e)
+        visitors = []
+        for v in latest:
+            events = found[v]
+            names = {e.name for e in events}
+            steps = [(e.at, said) for e in events if (said := in_words(e.name, e.item))]
+            visitors.append(dict(
+                at=events[-1].at, source=events[0].source, steps=steps[-150:], cut=max(0, len(steps) - 150),
+                device=next((e.item.split(',')[0] for e in events if e.name == 'visit'), ''),
+                reached='Ordered' if 'purchase' in names else 'Left the order form' if 'begin_checkout' in names else
+                        'Left with a cart' if 'add_to_cart' in names else 'Looked at products' if 'view_item' in names else 'Looked around'))
+
+        left = {}
+        for visitor, item in db.session.query(E.visitor, E.item).filter(E.at >= since, E.name == 'add_to_cart', E.item != '').distinct():
+            if visitor not in ordered:
+                left[item] = left.get(item, 0) + 1
+        left = sorted(left.items(), key=lambda x: -x[1])[:10]
+        kinds = {}
+        for item, p, _ in top('visit', 8):
+            for part in item.split(', '):
+                kinds[part] = kinds.get(part, 0) + p
+        hours = [0] * 8
+        hour = db.extract('hour', E.at)
+        for h, p in db.session.query(hour, people).filter(E.at >= since, E.name == 'page_view').group_by(hour):
+            hours[(int(h) + 6) % 24 // 3] += p
+        hours = [(label, p, round(100 * p / max(hours))) for label, p in zip(HOURS, hours)] if any(hours) else []
+        read = sorted(int(i.split()[0]) for i, in db.session.query(E.item).filter(E.at >= since, E.name == 'left').order_by(E.id.desc()).limit(3000) if i.split()[0].isdigit())
+
         speeds = sorted(int(i) for i, in db.session.query(E.item).filter(E.at >= since, E.name == 'shown').order_by(E.id.desc()).limit(3000)
                         if i.isdigit() and 0 < int(i) < 60000)
         speed = dict(half=speeds[len(speeds) // 2] / 1000, most=speeds[int(len(speeds) * .75)] / 1000, pages=len(speeds)) if speeds else None
 
         orders = Order.query.filter(Order.created_at >= since, Order.status != 'cancelled').all()
         return render_template('admin/insights.html', days=days, funnel=funnel, stops=stops, products=products, sources=sources,
-                               skipped=top('checkout_error', 8), missing=top('search_none'), searches=top('search'), speed=speed, errors=top('error', 8),
+                               skipped=[(dict(FIELDS).get(item, item), p, t) for item, p, t in top('checkout_error', 8)], missing=top('search_none'), searches=top('search'), speed=speed, visitors=visitors, who=who, left=left, kinds=sorted(kinds.items(), key=lambda x: -x[1]), hours=hours,
+                               stay=read[len(read) // 2] if read else None, sections=top('open_section'), errors=top('error', 8),
                                pages=top('page_view', 12), orders=len(orders), sales=sum(o.total for o in orders),
                                messenger=reached.get('contact', 0), any=bool(reached))
 

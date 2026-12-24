@@ -4,13 +4,13 @@
 {% set note = storefront.NOTES.get(product.name) %}
 {% set concerns = storefront.concerns_for(product.name) %}
 {% set gallery = product_images|sort(attribute='is_primary', reverse=true)|map(attribute='image_url')|list or ([product.image] if product.image else []) %}
-{% block title %}{{ show_name(product.name) }}{% if bn %} ({{ T(product.name, bn) }}){% endif %} {{ T('দাম', 'price in Bangladesh') }} | Bohubrihi Organics{% endblock %}
+{% block title %}{{ show_name(product.name).split(' (')[0] }}{% if bn and lang == 'bn' %} ({{ product.name }}){% endif %} {{ T('দাম', 'price in Bangladesh') }} | Bohubrihi{% endblock %}
 {% block description %}{{ seo.plain(about or product.short_description, 105) }} {{ T('দাম ৳%s', 'Price ৳%s')|format(product.price|int) }}{{ T('। সারা দেশে ক্যাশ অন ডেলিভারি।', '. Cash on delivery all over Bangladesh.') }}{% endblock %}
 {% block og_type %}product{% endblock %}
 {% block og_image %}{{ seo.full(sized_image_url(gallery[0], 1000)) if gallery else seo.SITE ~ '/static/img/share.jpg' }}{% endblock %}
 {% block head %}
 <meta property="product:price:amount" content="{{ product.price|int }}"><meta property="product:price:currency" content="BDT">
-<script type="application/ld+json">{{ seo.product_data(show_name(product.name), T(product.name, bn), seo.plain(about, 400), gallery|map('image_url')|list, product.price, product.in_stock, page_address(address_lang), product.category.name, reviews)|tojson }}</script>
+<script type="application/ld+json">{{ seo.product_data(show_name(product.name), T(product.name, bn), seo.plain(about, 400), gallery|map('image_url')|list, product.price, product.in_stock, page_address(address_lang), product.category.name, reviews, delivery_charge=delivery_most)|tojson }}</script>
 <script type="application/ld+json">{{ seo.breadcrumbs((T('সব প্রোডাক্ট', 'Shop'), seo.address('/shop', address_lang)), (cat_name(product.category), seo.address('/shop', address_lang, '?category=' ~ product.category.slug)), (show_name(product.name), page_address(address_lang)))|tojson }}</script>
 {% endblock %}
 
@@ -68,8 +68,10 @@
       </div></details>
       {% endif %}
       <details><summary>{{ T('ডেলিভারি চার্জ', 'Delivery charges') }}</summary>{{ delivery_table() }}</details>
+      <details><summary>{{ T('যা জানতে চান অনেকে', 'Common questions') }}</summary><div class="prose asked">{% for q, a in asked %}<h3>{{ q }}</h3><p>{{ a }}</p>{% endfor %}</div></details>
       {% for faq in faqs %}<details><summary>{{ local(faq.question) }}</summary><div class="prose"><p>{{ local(faq.answer) }}</p></div></details>{% endfor %}
     </div>
+    {% if guides %}<nav class="guides" aria-label="{{ T('পড়ে দেখুন', 'Worth reading') }}"><b>{{ T('পড়ে দেখুন', 'Worth reading') }}</b>{% for x in guides %}<a href="{{ url_for('blog_post', slug=x.slug) }}">{{ x.title }}</a>{% endfor %}</nav>{% endif %}
   </div>
 
   {% if product.in_stock %}
@@ -118,8 +120,15 @@
       more.hidden = false;
       more.addEventListener('click', () => { about.classList.remove('clip'); more.hidden = true; });
     }
+    if (location.hash === '#review') {  // the link sent after delivery opens the form
+      const write = $('details.write');
+      write.open = true;
+      const show = () => write.scrollIntoView({ block: 'center', behavior: 'instant' });
+      show();
+      addEventListener('load', show);
+    }
     const main = document.getElementById('pdpImg');
-    $$('[data-pic]').forEach(b => b.addEventListener('click', () => { main.src = b.dataset.pic; }));
+    $$('[data-pic]').forEach(b => b.addEventListener('click', () => { main.src = b.dataset.pic; track('view_photo', {}); }));
     const buy = document.getElementById('buy'), bar = document.getElementById('buybar');
     if (!buy || !bar) return;
     const size = $('.pdp-info .size[aria-pressed="true"]');

@@ -6,6 +6,7 @@
 <div class="cols even"><div>
   <section class="card"><h2>Where people stop</h2><div class="funnel">{% for s in funnel %}<div style="display:flex;justify-content:space-between;gap:12px"><b>{{ s.label }}</b><span class="num">{{ s.people }} ({{ s.share }}%)</span></div><div class="bar"><i style="width:{{ [s.share, 100]|min }}%"></i></div>{% if not loop.last %}<p class="soft small" style="margin-bottom:12px">{% if s.people %}{{ s.lost }} left here ({{ s.lost_share }}%){% else %}&nbsp;{% endif %}</p>{% endif %}{% endfor %}</div></section>
   {{ table('Left the order form', 'People who opened the form but did not order, and the last thing they filled in.', ['Where', 'People'], stops, 'Nobody yet.') }}
+  {{ table('Left in the cart', 'Added to a cart by people who did not order.', ['Product', 'People'], left, 'Nothing yet.') }}
   {{ table('Order form mistakes', 'Boxes left empty or filled in wrongly.', ['Box', 'People', 'Times'], skipped, 'Nothing yet.') }}
   {{ table('Where they come from', '', ['Source', 'Visitors', 'Ordered'], sources, 'Nothing yet.') }}
 </div><div>
@@ -15,5 +16,10 @@
   <section class="card"><h2>Messenger</h2><p>{{ messenger }} {{ 'person' if messenger == 1 else 'people' }} tapped it.</p></section>
   <section class="card"><h2>Speed on real phones</h2><p>{% if speed %}Three out of four pages were on screen within <b>{{ '%.1f'|format(speed.most) }} seconds</b> ({{ speed.pages }} pages). Google calls 2.5 seconds good.{% else %}Nothing measured yet.{% endif %}</p></section>
 </div></div>
-<details class="card"><summary>More details</summary><div>{{ table('Most opened pages', '', ['Page', 'People', 'Times'], pages, 'Nothing yet.') }}{{ table('Errors in visitors\' browsers', 'Should be empty.', ['Error', 'People', 'Times'], errors, 'None.') }}</div></details>
+<section class="card" id="visits"><h2>Visit by visit</h2><p class="soft small">The latest 30 people. Tap one to see every step. Nobody's name or number is kept here.</p>
+<nav class="tabs" aria-label="Who">{% for key, label in [('', 'Everyone'), ('ordered', 'Ordered'), ('form', 'Left the form'), ('cart', 'Left a cart')] %}<a href="{{ url_for('admin_insights', days=days, who=key or None) }}#visits"{% if who == key %} class="now"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% for v in visitors %}<details class="visit"><summary><b>{{ v.reached }}</b><span class="soft small">{{ v.at|bd('%d %b, %I:%M %p') }} · {{ v.source }}{% if v.device %} · {{ v.device }}{% endif %}</span></summary>
+<ol>{% if v.cut %}<li class="soft">{{ v.cut }} earlier steps not shown</li>{% endif %}{% for at, said in v.steps %}<li>{{ said }}</li>{% endfor %}</ol></details>{% else %}<p class="soft">Nobody yet.</p>{% endfor %}</section>
+<details class="card"><summary>More details</summary><div>{{ table('Most opened pages', '', ['Page', 'People', 'Times'], pages, 'Nothing yet.') }}{{ table('Opened to read', 'The folded parts of pages that people open.', ['Part', 'People', 'Times'], sections, 'Nothing yet.') }}{{ table('Phone or computer, new or back', '', ['Visitors', 'People'], kinds, 'Nothing yet.') }}
+<section class="card"><h2>Busiest hours</h2><p class="soft small">Bangladesh time.</p>{% for label, p, share in hours %}<div style="display:flex;justify-content:space-between"><span>{{ label }}</span><span class="num">{{ p }}</span></div><div class="bar"><i style="width:{{ share }}%"></i></div>{% else %}<p class="soft">Nothing yet.</p>{% endfor %}{% if stay is not none %}<p style="margin-top:12px">Half of all pages are read for longer than <b>{{ stay }} seconds</b>.</p>{% endif %}</section>{{ table('Errors in visitors\' browsers', 'Should be empty.', ['Error', 'People', 'Times'], errors, 'None.') }}</div></details>
 {% endblock %}

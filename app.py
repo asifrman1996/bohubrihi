@@ -14,7 +14,9 @@ from email.mime.text import MIMEText
 import admin
 import insights
 import offers
+import posts as guides
 import product_text
+import questions
 import slack_status
 import ready
 import seo
@@ -51,7 +53,9 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 if _db_url.startswith('postgresql://'):
     # The Supabase session pooler recycles idle connections; pre_ping
     # detects a dropped connection and reconnects instead of raising.
-    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'pool_pre_ping': True}
+    # It accepts 15 connections in all, also while a new version starts beside the old one. So one server
+    # uses at most 6 (4 visitors and 2 for background work); anything more waits a moment instead of failing.
+    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'pool_pre_ping': True, 'pool_size': 4, 'max_overflow': 2, 'pool_timeout': 25}
 
 IS_PRODUCTION = bool(os.environ.get('RENDER')) or _db_url.startswith('postgresql://')
 
@@ -960,7 +964,8 @@ def shop():
     active_cat = next((c for c in categories if c.slug == request.args.get('category')), None)
     if request.args.get('category') and (not active_cat or active_cat.id not in filled_sections()['categories']):
         # Categories the shop used to have. Facebook and Google still link to them.
-        return redirect(request.script_root + OLD_CATEGORIES.get(request.args['category'], '/shop'))
+        old = OLD_CATEGORIES.get(request.args['category'])
+        return redirect(request.script_root + (old or '/shop'), 301 if old else 302)
     concern = next((c for c in storefront.CONCERNS if c['slug'] == request.args.get('concern')), None)
     search = request.args.get('q', '').strip()
     products = _with_card_data(Product.query).filter_by(in_stock=True).all()
@@ -969,7 +974,16 @@ def shop():
     products.sort(key=lambda p: (not p.image, not p.featured, order.get(storefront.key(p.name), len(order)), -p.id))
     bundles = _with_bundle_items(Bundle.query).filter_by(in_stock=True).order_by(Bundle.id).all()
     return render_template('store/shop.html', products=products, categories=categories, bundles=bundles,
-                           active_cat=active_cat, concern=concern, search=search, popular=_popular(products))
+                           active_cat=active_cat, concern=concern, search=search, guides=guides_for([concern['slug']] if concern else [], 3), popular=_popular(products))
+
+
+def guides_for(concerns, limit):
+    """Published guides about these concerns, as dicts with a title in the visitor's language."""
+    slugs = list(dict.fromkeys(slug for c in concerns for slug in guides.about(c)))
+    if not slugs:
+        return []
+    found = {p.slug: p for p in BlogPost.query.filter(BlogPost.slug.in_(slugs), BlogPost.published.is_(True))}
+    return [dict(slug=s, title=guides.in_language(found[s], visitor_lang())[0]) for s in slugs if s in found][:limit]
 
 
 def _popular(products):
@@ -1114,7 +1128,11 @@ def product_detail(pid):
     if visitor_lang() == 'en':
         about = product_text.in_english(product.name, about, product_text.description)
         parts = product_text.in_english(product.name, parts, product_text.ingredients)
-    return render_template('store/product.html', quotes=quotes[:3], posts=storefront.posts_about(product.name, customer_posts()['reviews']), product=product, variants=variants,
+    sizes = [(v.label, v.price) for v in variants if v.in_stock] or [(product.weight, product.price)]
+    asked = questions.questions(product.name, storefront.show_name(product.name, visitor_lang()), sizes, delivery_fees().values(), charge('cod_percent'), visitor_lang())
+    return render_template('store/product.html', asked=asked, guides=guides_for([c['slug'] for c in storefront.concerns_for(product.name)], 2),
+                           delivery_most=charges_for(_grams(product.weight), product.price, 'outside'),
+                           quotes=quotes[:3], posts=storefront.posts_about(product.name, customer_posts()['reviews']), product=product, variants=variants,
                            about=about, parts=parts,
                            product_images=product_images, related=related,
                            reviews=reviews, avg_rating=avg_rating, faqs=faqs)
@@ -1126,7 +1144,8 @@ def bundle_detail(bid):
     bundle = db.session.get(Bundle, bid)
     if not bundle or not bundle.in_stock:
         return redirect(url_for('sets'))
-    return render_template('store/bundle.html', bundle=bundle)
+    return render_template('store/bundle.html', bundle=bundle,
+                           delivery_most=order_charges([dict(price=bundle.price, qty=1, type='bundle', id=bundle.id, name=bundle.name)], 'outside'))
 
 
 @app.route('/product/<int:pid>/review', methods=['POST'])
@@ -1223,7 +1242,10 @@ def order_charges(items, zone, discount=0):
     """Delivery, weight and cash-on-delivery charges. checkout.html shows the same sums."""
     subtotal = sum(i['price'] * i['qty'] for i in items) - discount
     weights = cart_weights()
-    grams = sum(weights.get(f"{i['type']}_{i['id']}|{i['name']}", 0) * i['qty'] for i in items)
+    return charges_for(sum(weights.get(f"{i['type']}_{i['id']}|{i['name']}", 0) * i['qty'] for i in items), subtotal, zone)
+
+
+def charges_for(grams, subtotal, zone):
     fees = delivery_fees()
     delivery = fees.get(zone, fees['outside'])
     weight = max(0, math.ceil(grams / 1000) - 1) * charge('fee_kg')
@@ -1371,15 +1393,20 @@ def privacy():
 @app.route('/blog')
 @cached_page()
 def blog_index():
-    posts = BlogPost.query.filter_by(published=True).order_by(BlogPost.created_at.desc()).all()
-    return render_template('store/blog.html', posts=posts)
+    posts = BlogPost.query.filter_by(published=True).order_by(BlogPost.created_at.desc(), BlogPost.id).all()
+    return render_template('store/blog.html', posts=[(p, guides.in_language(p, visitor_lang())[0]) for p in posts])
 
 
 @app.route('/blog/<slug>')
 @cached_page()
 def blog_post(slug):
     post = BlogPost.query.filter_by(slug=slug, published=True).first_or_404()
-    return render_template('store/blog_post.html', post=post)
+    title, body = guides.in_language(post, visitor_lang())
+    concerns = [c for c in storefront.CONCERNS if c['slug'] in guides.BY_SLUG.get(slug, {}).get('concerns', [])]
+    order = [storefront.key(n) for c in concerns for n in c['products']]
+    products = [p for p in _with_card_data(Product.query).filter_by(in_stock=True).all() if storefront.key(p.name) in order] if order else []
+    products.sort(key=lambda p: (not p.image, order.index(storefront.key(p.name))))
+    return render_template('store/blog_post.html', post=post, title=title, body=body, concerns=concerns, products=products[:4])
 
 
 @app.route('/sitemap.xml')
@@ -1483,6 +1510,8 @@ def not_found(error):
         return error
     if request.path.startswith('/admin'):
         return (render_template('admin/missing.html'), 404) if session.get('admin_logged_in') else redirect(url_for('admin_login'))
+    if request.path.endswith('/') and request.path.strip('/') and request.method == 'GET':  # /shop/ is /shop
+        return redirect(f"{request.script_root}/{request.path.strip('/')}", 301)
     # Robots ask for many addresses that don't exist, so this page is kept ready too.
     key = f'404|{offers.stamp()}|{visitor_lang()}|{request.script_root}'
     page = cache.get(key)
@@ -1654,6 +1683,8 @@ with app.app_context():
 
 def _pages_to_warm():
     return (['/', '/shop', '/sets', '/search.json'] + [f'/shop?category={c.slug}' for c in _filled_sections()['menu']]
+            + [f"/shop?concern={c['slug']}" for c in storefront.CONCERNS]
+            + (['/blog'] + [f'/blog/{p.slug}' for p in BlogPost.query.filter_by(published=True)] if _filled_sections()['blog'] else [])
             + [f'/product/{pid}' for pid, in db.session.query(Product.id).filter_by(in_stock=True)])
 
 
@@ -1664,6 +1695,7 @@ if 'gunicorn' in sys.modules:  # the real web server, not a script that imports 
         import sync_catalog
         sync_catalog.update_once('new-website-2026-12')
         sync_catalog.update_pages()
+        sync_catalog.add_guides()
         copies.clear()
     # In the background, because the server stops a start that takes longer than 30 seconds.
     threading.Thread(target=_start, daemon=True).start()

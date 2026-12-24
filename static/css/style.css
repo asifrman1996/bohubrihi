@@ -359,9 +359,12 @@ s { color: var(--soft); font-weight: 400; font-size: .88em; }
 .order > :nth-child(even) { justify-self: end; } .order .link { min-height: 44px; }
 .order small { display: block; color: var(--soft); }
 .status { background: var(--sky); padding: 2px 10px; border-radius: 6px; font-size: .9rem; } .status.cancelled { background: #fbeceb; color: var(--bad); }
-.posts { display: grid; gap: 24px; }
+.posts { display: grid; gap: 16px; }
 .posts a { text-decoration: none; } .posts img, .cover { width: 100%; border-radius: var(--r); }
-.posts h2 { font-size: 1.2rem; }
+.posts h2 { font-size: 1.2rem; } .posts img { aspect-ratio: 1; object-fit: cover; }
+.posts a { display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center; }
+.guides { display: grid; justify-items: start; padding-top: 16px; } .guides b { margin-bottom: 2px; } .guides a { padding: 9px 0; line-height: 1.45; }
+.narrow .prose { font-size: 1.05rem; } .narrow .prose h2 { margin-top: 1.5em; } .asked > * + p { margin-top: .15em; } .asked h3 { font-size: 1rem; font-weight: 600; }
 
 /* Footer, chat, toast */
 .foot { background: var(--forest); color: #e9eedf; padding-top: 40px; border-top: 6px solid; border-image: linear-gradient(90deg, #8fb35e 0 20%, #e58aa4 0 40%, #6fb6cf 0 60%, #f0bd4a 0 80%, #8d84d8 0) 1; }

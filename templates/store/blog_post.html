@@ -1,14 +1,17 @@
 {% extends 'base.html' %}
-{% block title %}{{ post.title }} | Bohubrihi Organics{% endblock %}
-{% block description %}{{ seo.plain(post.body) }}{% endblock %}
+{% from 'store/_cards.html' import product_card with context %}
+{% block title %}{{ title }} | Bohubrihi{% endblock %}
+{% block description %}{{ seo.plain(body) }}{% endblock %}
 {% block og_type %}article{% endblock %}
 {% block og_image %}{{ seo.full(sized_image_url(post.cover_image, 1000)) if post.cover_image else seo.SITE ~ '/static/img/share.jpg' }}{% endblock %}
-{% block head %}<script type="application/ld+json">{{ {'@context': 'https://schema.org', '@type': 'BlogPosting', 'headline': post.title, 'datePublished': post.created_at.strftime('%Y-%m-%d'), 'author': {'@id': seo.SITE ~ '/#shop'}, 'publisher': {'@id': seo.SITE ~ '/#shop'}, 'mainEntityOfPage': page_address(lang)}|tojson }}</script>{% endblock %}
+{% block head %}<script type="application/ld+json">{{ {'@context': 'https://schema.org', '@type': 'BlogPosting', 'headline': title, 'inLanguage': lang, 'image': seo.full(sized_image_url(post.cover_image, 1000)) if post.cover_image else seo.SITE ~ '/static/img/share.jpg', 'datePublished': post.created_at.strftime('%Y-%m-%d'), 'author': {'@id': seo.SITE ~ '/#shop'}, 'publisher': {'@id': seo.SITE ~ '/#shop'}, 'mainEntityOfPage': page_address(address_lang)}|tojson }}</script>{% endblock %}
 {% block content %}
 <article class="wrap page narrow">
   <p class="crumbs"><a href="{{ url_for('blog_index') }}">{{ T('ব্লগ', 'Blog') }}</a> / {{ post.created_at.strftime('%d %B %Y') }}</p>
-  <h1>{{ post.title }}</h1>
-  {% if post.cover_image %}<img class="cover" src="{{ sized_image_url(post.cover_image, 1000) }}" alt="">{% endif %}
-  <div class="prose">{{ post.body | safe }}</div>
+  <h1>{{ title }}</h1>
+  {% if post.cover_image and not concerns %}<img class="cover" src="{{ sized_image_url(post.cover_image, 1000) }}" alt="">{% endif %}
+  <div class="prose">{{ body | safe }}</div>
+  {% if concerns %}<nav class="guides" aria-label="{{ T('প্রোডাক্ট', 'Products') }}">{% for c in concerns %}<a href="{{ url_for('shop', concern=c.slug) }}">{{ T(c.bn ~ ': সব প্রোডাক্ট', 'All products for ' ~ c.en|lower) }}</a>{% endfor %}</nav>{% endif %}
 </article>
+{% if products %}<section class="wrap block"><div class="block-head"><h2>{{ T('যা ব্যবহার করতে পারেন', 'What you can use') }}</h2></div><div class="grid">{% for p in products %}{{ product_card(p) }}{% endfor %}</div></section>{% endif %}
 {% endblock %}

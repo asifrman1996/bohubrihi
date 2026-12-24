@@ -3,7 +3,7 @@
 {% block title %}{{ show_name(bundle.name) }} | Bohubrihi Organics{% endblock %}
 {% block description %}{{ T('এই সেটে আছে ', 'This set has ') }}{% for bi in bundle['items'] %}{{ show_name(bi.product.name) }}{{ ', ' if not loop.last }}{% endfor %}{{ T('। দাম ৳%s। সারা দেশে ক্যাশ অন ডেলিভারি।', '. Price ৳%s. Cash on delivery all over Bangladesh.')|format(bundle.price|int) }}{% endblock %}
 {% set pics = [bundle.image] if bundle.image else bundle['items']|map(attribute='product.image')|select|list %}
-{% block head %}<script type="application/ld+json">{{ seo.product_data(show_name(bundle.name), '', self.description()|striptags, pics|map('image_url')|list, bundle.price, bundle.in_stock, page_address(address_lang), 'Set')|tojson }}</script>{% endblock %}
+{% block head %}<script type="application/ld+json">{{ seo.product_data(show_name(bundle.name), '', self.description()|striptags, pics|map('image_url')|list, bundle.price, bundle.in_stock, page_address(address_lang), 'Set', delivery_charge=delivery_most)|tojson }}</script>{% endblock %}
 
 {% block content %}
 <article class="wrap pdp t-sets" data-item data-id="{{ bundle.id }}" data-name="{{ bundle.name }}" data-bn="{{ storefront.bn_name(bundle.name) }}" data-price="{{ bundle.price }}" data-image="{{ image_url(bundle.image) }}" data-cat="Bundle" data-type="bundle">

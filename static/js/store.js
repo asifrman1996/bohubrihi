@@ -233,7 +233,14 @@ function pickSize(btn) {
   $$('[data-price-out]', item).forEach(el => { el.textContent = taka(btn.dataset.price); });
   $$('[data-size-out]', item).forEach(el => { el.textContent = btn.dataset.size; });
   $$('[data-orig-out]', item).forEach(el => { el.textContent = btn.dataset.orig ? taka(btn.dataset.orig) : ''; });
+  track('choose_size', { item_name: `${item.dataset.name} – ${btn.dataset.size}` });
 }
+
+// Which part of a page was opened to read, by its title.
+document.addEventListener('click', e => {
+  const title = e.target.closest('main summary');
+  if (title && !title.parentElement.open) track('open_section', { section: title.textContent.trim().slice(0, 60) });
+});
 
 document.addEventListener('click', e => {
   if (e.target.matches('dialog')) {  // a click on the backdrop lands on the dialog itself
@@ -436,7 +443,7 @@ if (ENGLISH_ADDRESS.test(location.pathname)) document.cookie = 'bbLang=en; path=
   if (rest) grid.append(rest.content);
   const cards = $$('.card', grid).sort((a, b) => a.dataset.order - b.dataset.order);
   const items = cards.map(card => ({ card, name: card.dataset.name, bn: card.dataset.bn, words: card.dataset.words, parts: card.dataset.parts }));
-  const heading = $('#shopTitle'), count = $('#shopCount'), none = $('#shopNone'), nearNote = $('#shopNear'), sets = $('#shopSets');
+  const heading = $('#shopTitle'), count = $('#shopCount'), none = $('#shopNone'), nearNote = $('#shopNear'), sets = $('#shopSets'), guides = $('#shopGuides');
   const input = $('.search input');
   // The problem list stays shut on phones, so products come first.
   const byConcern = $('#byConcern'), wide = matchMedia('(min-width: 960px)');
@@ -488,6 +495,7 @@ if (ENGLISH_ADDRESS.test(location.pathname)) document.cookie = 'bbLang=en; path=
     nearNote.hidden = !near || !shown;
     none.hidden = shown > 0;
     if (sets) sets.hidden = Boolean(key || q);
+    if (guides) guides.hidden = Boolean(q) || guides.dataset.for !== key;
     report(q || key || 'all', concern, q, shown);
     if (push) history.pushState(null, '', params.toString() ? `?${params}` : location.pathname);
   }

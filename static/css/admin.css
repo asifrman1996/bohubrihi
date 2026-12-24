@@ -114,6 +114,8 @@ table { width: 100%; border-collapse: collapse; } :is(th, td) { padding: 8px 6px
 .sum { display: grid; gap: 5px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .sum div { display: flex; justify-content: space-between; gap: 12px; } .sum .grand { font-weight: 600; font-size: 1.2rem; padding-top: 5px; }
 .facts dt { color: var(--soft); font-size: .9rem; } .facts dd { margin: 0 0 9px; overflow-wrap: anywhere; }
 
+.visit { border-top: 1px solid var(--line); } .visit summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 12px 0; cursor: pointer; } .visit ol { padding: 0 0 14px 22px; } .visit li { padding: 3px 0; overflow-wrap: anywhere; }
+
 /* Reviews, sizes, bars */
 .review:has(input:checked) .badge { display: none; } .stars { color: #9a6b00; letter-spacing: 1px; } .review p { margin: 6px 0; overflow-wrap: anywhere; }
 .size-row { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 8px; align-items: end; padding: 12px 0; border-bottom: 1px solid var(--line); } .size-row label > span { display: block; font-size: .9rem; font-weight: 600; margin-bottom: 3px; } .size-row .opts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: center; } .size-row .opts > label { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; } .size-row .opts > label > span { margin: 0; font-weight: 400; font-size: 1rem; } input:is([type=radio], [type=checkbox]) { accent-color: var(--forest); width: 20px; height: 20px; }

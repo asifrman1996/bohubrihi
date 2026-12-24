@@ -76,21 +76,38 @@ def breadcrumbs(*steps):
                                 for i, (name, url) in enumerate(steps, 1)]}
 
 
+# As on the Returns page: a confirmed order can't be returned. Broken or missing items are sorted out on Messenger.
+NO_RETURNS = {'@type': 'MerchantReturnPolicy', 'applicableCountry': 'BD', 'returnPolicyCountry': 'BD',
+              'returnPolicyCategory': 'https://schema.org/MerchantReturnNotPermitted',
+              'merchantReturnLink': SITE + '/returns'}
+
+
+def delivery(charge):
+    """What Google shows about delivery: the highest charge, so nobody pays more than it said. 2 to 6 days in all."""
+    days = lambda low, high: {'@type': 'QuantitativeValue', 'minValue': low, 'maxValue': high, 'unitCode': 'DAY'}
+    return {'@type': 'OfferShippingDetails', 'shippingRate': {'@type': 'MonetaryAmount', 'value': charge, 'currency': 'BDT'},
+            'shippingDestination': {'@type': 'DefinedRegion', 'addressCountry': 'BD'},
+            'deliveryTime': {'@type': 'ShippingDeliveryTime', 'handlingTime': days(1, 1), 'transitTime': days(1, 5)}}
+
+
 def shop_data(profiles):
     return {'@context': 'https://schema.org', '@type': 'OnlineStore', '@id': SITE + '/#shop', 'name': BRAND,
             'alternateName': ['বহুব্রীহি', 'Bohubrihi', 'বহুব্রীহি অর্গানিকস'], 'url': SITE + '/',
             'logo': SITE + '/static/img/app-512.png', 'image': SITE + '/static/img/share.jpg',
             'areaServed': {'@type': 'Country', 'name': 'Bangladesh'}, 'currenciesAccepted': 'BDT',
-            'paymentAccepted': 'Cash on delivery', 'sameAs': [p for p in profiles if p]}
+            'paymentAccepted': 'Cash on delivery', 'hasMerchantReturnPolicy': NO_RETURNS, 'sameAs': [p for p in profiles if p]}
 
 
-def product_data(name, other_name, text, images, price, in_stock, url, category, reviews=(), size=''):
+def product_data(name, other_name, text, images, price, in_stock, url, category, reviews=(), size='', delivery_charge=None):
     data = {'@context': 'https://schema.org', '@type': 'Product', 'name': name, 'sku': url.rsplit('/', 1)[1],
             'brand': {'@type': 'Brand', 'name': 'Bohubrihi'}, 'category': category, 'url': url,
             'offers': {'@type': 'Offer', 'price': int(price), 'priceCurrency': 'BDT', 'url': url,
                        'itemCondition': 'https://schema.org/NewCondition',
                        'availability': 'https://schema.org/' + ('InStock' if in_stock else 'OutOfStock'),
                        'seller': {'@id': SITE + '/#shop'}}}
+    data['offers']['hasMerchantReturnPolicy'] = NO_RETURNS
+    if delivery_charge is not None:
+        data['offers']['shippingDetails'] = delivery(delivery_charge)
     if other_name:
         data['alternateName'] = other_name
     if text:

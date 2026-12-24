@@ -58,9 +58,11 @@
       if (counted.length) navigator.sendBeacon('/count', JSON.stringify({ visitor, from, events: counted.splice(0) }));
     };
     function startCounting() {
+      let known = '';
       const id = () => Math.random().toString(36).slice(2, 12);
       try {
-        visitor = localStorage.getItem('bbVisitor') || id();
+        known = localStorage.getItem('bbVisitor');
+        visitor = known || id();
         localStorage.setItem('bbVisitor', visitor);
         const q = new URLSearchParams(location.search), ref = document.referrer && new URL(document.referrer).hostname;
         from = sessionStorage.getItem('bbFrom') || q.get('utm_source') || (q.has('fbclid') ? 'facebook' : '')
@@ -68,8 +70,24 @@
         sessionStorage.setItem('bbFrom', from);
       } catch { visitor ||= id(); }
       const list = new URLSearchParams(location.search), part = list.get('concern') || list.get('category');
+      // Once a visit: phone or computer, and whether they have been here before.
+      try {
+        if (!sessionStorage.getItem('bbVisit')) {
+          sessionStorage.setItem('bbVisit', '1');
+          count('visit', `${matchMedia('(pointer: coarse)').matches ? 'Phone' : 'Computer'}, ${known ? 'been here before' : 'first time'}`);
+        }
+      } catch {}
       count('page_view', location.pathname.replace(/^(\/order-success).*/, '$1') + (part ? ' ' + part : ''));
-      addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (shownAt) count('shown', shownAt); shownAt = 0; sendCounts(); } });
+      addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (shownAt) count('shown', shownAt); shownAt = 0; leave(); sendCounts(); } else since = Date.now(); });
+      // How long the page was looked at, and how far down.
+      let since = Date.now(), seen = 0;
+      const look = () => { seen = Math.max(seen, Math.min(100, Math.round(100 * (scrollY + innerHeight) / document.documentElement.scrollHeight))); };
+      const leave = () => {
+        look();
+        const seconds = Math.min(1800, Math.round((Date.now() - since) / 1000));
+        if (seconds) count('left', `${seconds} ${seen}`);
+      };
+      addEventListener('scroll', look, { passive: true });
       addEventListener('pagehide', sendCounts);
       // How long until the biggest picture or text was on screen, and scripts that failed.
       let shownAt = 0;
@@ -78,7 +96,7 @@
     }
     function send(name, params, fbName, fbParams, fbOptions) {
       count(name === 'search' && !params.results ? 'search_none' : name,
-        params.items?.[0]?.item_name || params.transaction_id || params.search_term || params.step || params.field || params.shipping_tier || params.item_list_name);
+        params.items?.[0]?.item_name || params.item_name || params.transaction_id || params.search_term || params.step || params.field || params.shipping_tier || params.section || params.method || params.item_list_name);
       gtag('event', name, params);
       if (fbName) fbq('track', fbName, fbParams || {}, fbOptions || {});
       if (clarityId) clarity('event', name);
