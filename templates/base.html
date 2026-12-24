@@ -170,6 +170,7 @@
       <a href="{{ url_for('shop', category=cat.slug) }}"{% if request.args.get('category') == cat.slug %} aria-current="page"{% endif %}>{{ cat_name(cat) }}</a>
       {% endfor %}
       {% if has_sets %}<a href="{{ url_for('sets') }}"{% if request.endpoint == 'sets' %} aria-current="page"{% endif %}>{{ T('সেট', 'Sets') }}</a>{% endif %}
+      {% if has_blog %}<a href="{{ url_for('blog_index') }}"{% if request.path.startswith('/blog') %} aria-current="page"{% endif %}>{{ T('ব্লগ', 'Blog') }}</a>{% endif %}
     </nav>
     <form class="search" action="{{ url_for('shop') }}" role="search">
       {{ icon('search') }}
@@ -190,12 +191,12 @@
     <a class="t-{{ cat.slug }}" href="{{ url_for('shop', category=cat.slug) }}"><i></i>{{ cat_name(cat) }}</a>
     {% endfor %}
     {% if has_sets %}<a class="t-sets" href="{{ url_for('sets') }}"><i></i>{{ T('সেট', 'Sets') }}</a>{% endif %}
+    {% if has_blog %}<a class="t-all" href="{{ url_for('blog_index') }}"><i></i>{{ T('ব্লগ', 'Blog') }}</a>{% endif %}
   </nav>
   <nav class="menu-links minor" aria-label="Help">
     <a href="{{ url_for('store_account') }}">{{ T('আমার একাউন্ট', 'My account') }}</a>
     <a href="{{ url_for('shipping') }}">{{ T('ডেলিভারি', 'Delivery') }}</a>
     <a href="{{ url_for('faq') }}">{{ T('সাধারণ প্রশ্ন', 'FAQ') }}</a>
-    {% if has_blog %}<a href="{{ url_for('blog_index') }}">{{ T('ব্লগ', 'Blog') }}</a>{% endif %}
     <a href="{{ _messenger }}" target="_blank" rel="noopener">{{ T('মেসেঞ্জারে লিখুন', 'Message us') }}</a>
     <button type="button" class="install" data-install hidden>{{ T('ফোনে অ্যাপের মতো রাখুন', 'Keep it on your phone like an app') }}</button>
     {{ lang_switch }}

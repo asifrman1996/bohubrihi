@@ -952,7 +952,7 @@ def index():
     return render_template('store/index.html',
                            featured=featured[:8], hero=hero,
                            featured_bundles=bundles,
-                           testimonials=testimonials)
+                           testimonials=testimonials, posts=newest_posts(3))
 
 
 @app.route('/shop')
@@ -1390,11 +1390,16 @@ def privacy():
     return help_page('privacy')
 
 
+def newest_posts(limit=None):
+    """[(post, title in the visitor's language)]"""
+    posts = BlogPost.query.filter_by(published=True).order_by(BlogPost.created_at.desc(), BlogPost.id).limit(limit)
+    return [(p, guides.in_language(p, visitor_lang())[0]) for p in posts]
+
+
 @app.route('/blog')
 @cached_page()
 def blog_index():
-    posts = BlogPost.query.filter_by(published=True).order_by(BlogPost.created_at.desc(), BlogPost.id).all()
-    return render_template('store/blog.html', posts=[(p, guides.in_language(p, visitor_lang())[0]) for p in posts])
+    return render_template('store/blog.html', posts=newest_posts())
 
 
 @app.route('/blog/<slug>')

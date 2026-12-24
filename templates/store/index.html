@@ -71,6 +71,12 @@
 </section>
 {% endif %}
 
+{% if posts %}
+<section class="wrap block" id="guides">
+  <div class="block-head"><h2>{{ T('যত্নের সহজ গাইড', 'Simple care guides') }}</h2><a href="{{ url_for('blog_index') }}">{{ T('সব পড়ুন', 'Read all') }}</a></div>
+  <div class="posts">{% for post, title in posts %}<a href="{{ url_for('blog_post', slug=post.slug) }}">{% if post.cover_image %}<img src="{{ sized_image_url(post.cover_image, 440) }}" alt="" loading="lazy">{% endif %}<h3>{{ title }}</h3></a>{% endfor %}</div>
+</section>
+{% endif %}
 <section class="said-band" id="customers">
   <div class="wrap block">
     <div class="block-head"><h2>{{ T('কাস্টমাররা যা বলেছেন', 'What customers say') }}</h2><a href="{{ url_for('customers') }}">{{ T('সব দেখুন', 'See all') }}</a></div>
