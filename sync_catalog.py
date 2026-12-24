@@ -180,9 +180,12 @@ def add_guides():
         done = json.loads(saved.value or '[]') if saved else []
         now = datetime.utcnow()  # one time for all, so the blog keeps this order
         for guide in posts.POSTS:
+            post = BlogPost.query.filter_by(slug=guide['slug']).first()
+            if post and posts.fingerprint(post.title + post.body) in guide['old']:
+                post.title, post.body = guide['title'][0], guide['body'][0]
             if guide['slug'] in done:
                 continue
-            if not BlogPost.query.filter_by(slug=guide['slug']).first():
+            if not post:
                 db.session.add(BlogPost(slug=guide['slug'], title=guide['title'][0], body=guide['body'][0], published=True, created_at=now,
                                         cover_image=f"products/{guide['picture']}.webp"))
             done.append(guide['slug'])
