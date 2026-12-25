@@ -1,7 +1,7 @@
 from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, make_response, g, abort, has_app_context, has_request_context
 from flask_sqlalchemy import SQLAlchemy
 from flask_caching import Cache
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import defer, selectinload
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 from datetime import datetime, timedelta
@@ -931,14 +931,18 @@ def seed_data():
 OLD_CATEGORIES = {'creams': '/shop?category=face-care', 'gift-sets': '/sets'}
 
 
+LONG_TEXTS = (Product.description, Product.ingredients)
+
+
 def _with_card_data(query):
-    """Load what a product card needs in a fixed number of queries, not a few per product."""
-    return query.options(selectinload(Product.category), selectinload(Product.variants))
+    """Load what a product card needs in a fixed number of queries, not a few per product. The long texts stay
+    behind: they were nine tenths of what the shop read from the database, which has a monthly limit."""
+    return query.options(selectinload(Product.category), selectinload(Product.variants), *map(defer, LONG_TEXTS))
 
 
 def _with_bundle_items(query):
-    return query.options(
-        selectinload(Bundle.items).selectinload(BundleItem.product).selectinload(Product.category))
+    product = selectinload(Bundle.items).selectinload(BundleItem.product)
+    return query.options(product.selectinload(Product.category), product.options(*map(defer, LONG_TEXTS)))
 
 
 @app.route('/')
@@ -982,8 +986,8 @@ def guides_for(concerns, limit):
     slugs = list(dict.fromkeys(slug for c in concerns for slug in guides.about(c)))
     if not slugs:
         return []
-    found = {p.slug: p for p in BlogPost.query.filter(BlogPost.slug.in_(slugs), BlogPost.published.is_(True))}
-    return [dict(slug=s, title=guides.in_language(found[s], visitor_lang())[0]) for s in slugs if s in found][:limit]
+    found = {p.slug: title for p, title in newest_posts()}
+    return [dict(slug=s, title=found[s]) for s in slugs if s in found][:limit]
 
 
 def _popular(products):
@@ -1044,7 +1048,7 @@ def search_index():
 def _search_index():
     """The shop in short, for what store.js shows by itself: search suggestions, recently seen
     products, "order again" and the one suggestion in the cart."""
-    products = Product.query.options(selectinload(Product.category), selectinload(Product.variants)).filter_by(in_stock=True).all()
+    products = _with_card_data(Product.query).filter_by(in_stock=True).all()
     order = {k: i for i, k in enumerate(storefront.BY_KEY)}
     products.sort(key=lambda p: (not p.image, not p.featured, order.get(storefront.key(p.name), len(order))))
     ids = {storefront.key(p.name): p.id for p in products if p.image}
@@ -1228,7 +1232,7 @@ def _grams(label):
 def cart_weights():
     """Grams for everything that can be in a cart, by 'type_id|name'. Checkout.html uses the same table."""
     weights, regular = {}, {}
-    for p in Product.query.options(selectinload(Product.variants)).all():
+    for p in _with_card_data(Product.query).all():
         same_price = next((v.label for v in p.variants if v.full_price == p.full_price), None)
         regular[p.id] = weights[f'product_{p.id}|{p.name}'] = _grams(same_price or p.weight)
         for v in p.variants:
@@ -1263,7 +1267,7 @@ def clean_phone(raw):
 def _checkout_numbers():
     """What the checkout page needs to add up the total: old prices and weights, by 'type_id|name'."""
     prices = {}
-    for p in Product.query.options(selectinload(Product.variants)).all():
+    for p in _with_card_data(Product.query).all():
         prices[f'product_{p.id}|{p.name}'] = p
         for v in p.variants:
             prices[f'product_{p.id}|{p.name} – {v.label.strip()}'] = v
@@ -1392,8 +1396,19 @@ def privacy():
 
 def newest_posts(limit=None):
     """[(post, title in the visitor's language)]"""
-    posts = BlogPost.query.filter_by(published=True).order_by(BlogPost.created_at.desc(), BlogPost.id).limit(limit)
-    return [(p, guides.in_language(p, visitor_lang())[0]) for p in posts]
+    return [(p, p.titles[visitor_lang()]) for p in copies.data('post_titles', _post_titles)[:limit]]
+
+
+def _post_titles():
+    """Reads how long a guide is, not the guide itself. The same title and length as ours means nobody rewrote it."""
+    B = BlogPost
+    rows = db.session.query(B.slug, B.cover_image, B.title, db.func.length(B.body)).filter_by(published=True).order_by(B.created_at.desc(), B.id)
+
+    def titles(slug, title, length):
+        ours = guides.BY_SLUG.get(slug)
+        same = ours and title == ours['title'][0] and length == len(ours['body'][0])
+        return {'bn': title, 'en': ours['title'][1] if same else title}
+    return [SimpleNamespace(slug=slug, cover_image=cover, titles=titles(slug, title, length)) for slug, cover, title, length in rows]
 
 
 @app.route('/blog')
@@ -1431,7 +1446,7 @@ def product_feed():
 
 def _product_feed():
     # The ids are the ones store.js reports, so an ad can show what someone looked at.
-    products = _with_card_data(Product.query).filter_by(in_stock=True).order_by(Product.id).all()
+    products = Product.query.options(selectinload(Product.category), selectinload(Product.variants), defer(Product.ingredients)).filter_by(in_stock=True).order_by(Product.id).all()
     return render_template('products.xml', products=[p for p in products if p.image],
                            in_english=lambda name, text: product_text.in_english(name, text, product_text.description))
 
@@ -1461,11 +1476,11 @@ def _sitemap():
     pages += [('/shop', f'?category={c.slug}', None) for c in Category.query.order_by(Category.sort_order).all()
               if c.id in full['categories']]
     pages += [('/shop', f"?concern={c['slug']}", None) for c in storefront.CONCERNS]
-    pages += [(f'/product/{p.id}', '', image_url(p.image)) for p in Product.query.filter_by(in_stock=True).order_by(Product.id).all()]
+    pages += [(f'/product/{p.id}', '', image_url(p.image)) for p in _with_card_data(Product.query).filter_by(in_stock=True).order_by(Product.id).all()]
     pages += [(f'/bundle/{b.id}', '', None) for b in Bundle.query.filter_by(in_stock=True).order_by(Bundle.id).all()]
     if full['blog']:
         pages.append(('/blog', '', None))
-        pages += [(f'/blog/{p.slug}', '', None) for p in BlogPost.query.filter_by(published=True).all()]
+        pages += [(f'/blog/{p.slug}', '', None) for p, _ in newest_posts()]
     pages += [(path, '', None) for path in ('/customers', '/about', '/faq', '/shipping', '/returns')]
     return render_template('sitemap.xml', pages=pages)
 
@@ -1689,7 +1704,7 @@ with app.app_context():
 def _pages_to_warm():
     return (['/', '/shop', '/sets', '/search.json'] + [f'/shop?category={c.slug}' for c in _filled_sections()['menu']]
             + [f"/shop?concern={c['slug']}" for c in storefront.CONCERNS]
-            + (['/blog'] + [f'/blog/{p.slug}' for p in BlogPost.query.filter_by(published=True)] if _filled_sections()['blog'] else [])
+            + (['/blog'] + [f'/blog/{slug}' for slug, in db.session.query(BlogPost.slug).filter_by(published=True)] if _filled_sections()['blog'] else [])
             + [f'/product/{pid}' for pid, in db.session.query(Product.id).filter_by(in_stock=True)])
 
 

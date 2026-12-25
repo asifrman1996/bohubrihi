@@ -11,7 +11,7 @@ from functools import wraps
 
 from flask import request
 
-FRESH = 60            # seconds before a copy is renewed
+FRESH = 600           # seconds before a copy is renewed. Each renewal uses up part of the database's free monthly traffic
 KEEP = 24 * 3600      # seconds before a copy nobody asked for is dropped
 REFRESHING = 'bohubrihi.refreshing'
 
