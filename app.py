@@ -1680,8 +1680,31 @@ VisitEvent = insights.setup(app, db, Order, admin_required)
 admin.setup(app, SimpleNamespace(**globals()))
 slack_status.setup(app, db, Order, lambda: SlackClient(token=SLACK_BOT_TOKEN, timeout=8), SLACK_CHANNEL)
 
+def lock_tables(engine):
+    """Supabase has its own web address for every table. This closes it for all of them, new ones too; the shop owns the tables, so it still gets in."""
+    if engine.dialect.name != 'postgresql':
+        return
+    with engine.connect() as conn:
+        todo = conn.execute(db.text("""SELECT 'ALTER TABLE public.' || quote_ident(c.relname) || ' ENABLE ROW LEVEL SECURITY' FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity""")).scalars().all()
+        conn.rollback()
+        done = 0
+        for stmt in todo:
+            try:
+                conn.execute(db.text("SET LOCAL lock_timeout = '3s'"))  # a busy table waits for the next start, not the visitors
+                conn.execute(db.text(stmt))
+                conn.commit()
+                done += 1
+            except Exception as e:
+                conn.rollback()
+                _log(f'ERROR: could not close a table to the outside. {stmt}: {type(e).__name__}')
+        if done:
+            _log(f'Closed {done} tables to the outside.')
+
+
 with app.app_context():
     db.create_all()
+    lock_tables(db.engine)
     with db.engine.connect() as conn:
         for stmt in [
             'ALTER TABLE product ADD COLUMN short_description TEXT',
