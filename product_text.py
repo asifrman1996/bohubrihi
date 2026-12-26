@@ -163,6 +163,9 @@ TEXTS = {
     'Saffron Face Wash': _t(
         ('দিন শুরু হোক জাফরান দিয়ে।', 'Start the day with saffron.'),
         ('জাফরান রেঞ্জের প্রিমিয়াম ফেসওয়াশ। উজ্জ্বলতার রুটিনে রাখতে পারেন।', 'The premium face wash of our saffron range, for a glow routine.'), WASH),
+    'Brightening Serum': _t(
+        ('নিষ্প্রাণ ত্বকের রুটিনে একটা সিরাম।', 'A serum for a dull-skin routine.'),
+        ('মুখের যত্নের সিরাম, ৫০ মিলি।', 'A face serum, 50ml.')),
     'Cheek Serum': _t(
         ('লাগালেন, মিশে গেল, চটচট নেই।', 'On, absorbed, and not sticky.'),
         ('আরগান অয়েল আর অ্যালোভেরার হালকা ফেস সিরাম। শুষ্ক, নিষ্প্রাণ ত্বকের যত্নে।', 'A light face serum with argan oil and aloe, for dry, dull skin.'),

@@ -168,7 +168,7 @@ KINDS = {
     ],
 }
 
-SPECIAL = {'Thick Root Serum': 'root-serum', 'Cheek Serum': 'face-serum', 'Vitamin Glow Shot': 'face-serum', 'Eye Gel': 'eye-gel',
+SPECIAL = {'Thick Root Serum': 'root-serum', 'Cheek Serum': 'face-serum', 'Brightening Serum': 'face-serum', 'Vitamin Glow Shot': 'face-serum', 'Eye Gel': 'eye-gel',
            'Lip Scrub': 'lip-scrub', 'Lip Soother': 'lip-balm', 'Hand Cream': 'hand-cream', 'Foot Cream': 'foot', 'Foot Revive': 'foot',
            'Silk Lotion': 'body-lotion', 'Saffron Body Wash': 'body-wash', 'Sunscreen': 'sunscreen', 'Sunshine BB Cream': 'bb-cream',
            'Anti-Dandruff Oil': 'dandruff-oil', 'Anti-Dandruff Shampoo': 'dandruff-shampoo', 'Ultra Hydrating Night Cream': 'night-cream',

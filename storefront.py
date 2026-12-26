@@ -1,9 +1,9 @@
 """Price list, Bangla names and concern guide used by the storefront.
 
-Source: Bohubrihi price list (65 products, less Healing Oil and Hair Vanish Cream, which are no longer sold) and the moderators' Suggestion Guide,
-with the toner and saffron prices from the later price notes (450).
+Source: Bohubrihi price list of December 2026 (66 products, less Healing Oil and Hair Vanish Cream, which are no longer sold) and the moderators' Suggestion Guide.
+Neem Toner and Pore Minimizing Toner stay at 450, whatever the list says (the owner's decision).
 The small trial sizes on the price list are left out, except for soaps, which keep the 20g bar.
-sync_catalog.py copies prices and sizes from here into the database.
+sync_catalog.py copies prices and sizes from here into the database (PRICE_CHANGES there names the products of each new price list).
 """
 import json
 import os
@@ -35,10 +35,11 @@ CATALOG = [
     _p('Bohubrihi Hair Oil', 'বহুব্রীহি হেয়ার অয়েল', HAIR, BEST_LIQUID, old_id=3, image='hair-oil', best=True),
     _p('Bohubrihi Shampoo', 'বহুব্রীহি শ্যাম্পু', HAIR, BEST_LIQUID, best=True),
     _p('Hair Talc Pack', 'হেয়ার ট্যালক প্যাক', HAIR, BEST_POWDER, old_id=55, image='hair-talc-pack', best=True),
-    _p('Silk Hair Serum', 'সিল্ক হেয়ার সিরাম', HAIR, [('30ml', 490)], old_id=17, image='silk-hair-serum', best=True),
+    _p('Silk Hair Serum', 'সিল্ক হেয়ার সিরাম', HAIR, [('50ml', 800)], old_id=17, image='silk-hair-serum', best=True),
     _p('Bliss Gel', 'ব্লিস জেল', FACE, BEST_JAR, old_id=35, image='bliss-gel', best=True),
+    _p('Brightening Serum', 'ব্রাইটেনিং সিরাম', FACE, [('50ml', 950)], best=True),
     _p('Butter Glow Face Wash', 'বাটার গ্লো ফেসওয়াশ', FACE, BEST_LIQUID, old_id=1, image='butter-glow-face-wash', best=True),
-    _p('Cheek Serum', 'চিক সিরাম', FACE, [('30ml', 490)], old_id=37, image='cheek-serum', best=True),
+    _p('Cheek Serum', 'চিক সিরাম', FACE, [('50ml', 850)], old_id=37, image='cheek-serum', best=True),
     _p('Cream Face Pack', 'ক্রিম ফেস-প্যাক', FACE, BEST_JAR, old_id=23, image='cream-face-pack', best=True),
     _p('Lip Scrub', 'লিপ স্ক্রাব', FACE, [('15ml', 150)], old_id=51, image='lip-scrub', best=True),
     _p('Lip Soother', 'লিপ সুদার', FACE, [('15ml', 150)], old_id=50, image='lip-soother', best=True),
@@ -66,7 +67,7 @@ CATALOG = [
     _p('Hair Spa Mask', 'হেয়ার স্পা মাস্ক', HAIR, JAR, old_id=42, image='hair-spa-mask'),
     _p('Saffron Hair Oil', 'জাফরান হেয়ার অয়েল', HAIR, [('120ml', 450)], old_id=40, image='saffron-hair-oil', premium=True),
     _p('Saffron Shampoo', 'জাফরান শ্যাম্পু', HAIR, [('120ml', 450)], old_id=41, image='saffron-shampoo', premium=True),
-    _p('Thick Root Serum', 'থিক রুট সিরাম', HAIR, [('30ml', 490)], image='thick-root-serum'),
+    _p('Thick Root Serum', 'থিক রুট সিরাম', HAIR, [('50ml', 490)], image='thick-root-serum'),
     _p('Bliss Cream', 'ব্লিস ক্রিম', FACE, JAR),
     _p('Charcoal Mask', 'চারকোল মাস্ক', FACE, JAR),
     _p('Charcoal Scrub', 'চারকোল স্ক্রাব', FACE, LIQUID, old_id=16, image='charcoal-scrub'),
@@ -148,7 +149,7 @@ CONCERNS = [
 
     _c('acne', 'face', 'ব্রণ', 'Acne-prone skin', 'Oil Control Face Wash', 'Neem Toner', 'Pimple Care Bar', 'Cream Face Pack'),
     _c('acne-marks', 'face', 'ব্রণের দাগ', 'Acne marks', 'Cream Face Pack', 'Neem Toner', 'Mite Cream', 'Brightening Boost', 'Oil Control Face Wash', 'Mango Face Wash'),
-    _c('brightening', 'face', 'উজ্জ্বলতা', 'Brightening', 'Brightening Boost', 'Shimmering Cream', 'Butter Glow Face Wash', 'Luminous Scrub', 'Pore Minimizing Toner', 'Cheek Serum', 'Papaya Soap', 'Saffron Face Wash', 'Saffron Gel', 'Saffron Cream'),
+    _c('brightening', 'face', 'উজ্জ্বলতা', 'Brightening', 'Brightening Boost', 'Brightening Serum', 'Shimmering Cream', 'Butter Glow Face Wash', 'Luminous Scrub', 'Pore Minimizing Toner', 'Cheek Serum', 'Papaya Soap', 'Saffron Face Wash', 'Saffron Gel', 'Saffron Cream'),
     _c('melasma', 'face', 'মেছতা', 'Melasma', 'Mesta Out Cream', 'Kojic Special Bar', 'Oil Control Face Wash'),
     _c('oily-skin', 'face', 'তৈলাক্ত ত্বক', 'Oily skin', 'Oil Control Face Wash', 'Charcoal Mask', 'Charcoal Bar', 'Coffee Scrub'),
     _c('dry-skin', 'face', 'শুষ্ক ত্বক', 'Dry skin', 'Ultra Hydrating Day Cream', 'Ultra Hydrating Night Cream', 'Bliss Cream', 'Butter Glow Face Wash', 'Luminous Scrub', 'Mango Face Wash', 'Aloevera Bar', 'Hydrava Soap'),

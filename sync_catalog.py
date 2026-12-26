@@ -164,6 +164,45 @@ def update_once(name):
         _seed_product_faqs()
 
 
+# Each new price list: a name, and the products it changes with the size and price they had before.
+PRICE_CHANGES = {'prices-2026-12-26': {
+    'Silk Hair Serum': ('30ml', 490), 'Cheek Serum': ('30ml', 490), 'Thick Root Serum': ('30ml', 490),
+    'Brightening Serum': None}}
+
+
+def update_prices():
+    """Bring single-size products to a new price list, once. One that was changed in the admin since is left as it is."""
+    with app.app_context():
+        for name, before in PRICE_CHANGES.items():
+            if db.session.get(SiteSetting, name):
+                continue
+            try:
+                done = []
+                db.session.add(SiteSetting(key=name, value=''))
+                db.session.flush()  # a second server process stops here
+                for c in (c for c in sf.CATALOG if c['name'] in before):
+                    p = next((p for p in Product.query if sf.key(p.name) == sf.key(c['name'])), None)
+                    (size, price), old = c['sizes'][0], before[c['name']]
+                    if not p and not old:
+                        db.session.add(Product(name=c['name'], price=float(price), weight=size, image='', in_stock=True,
+                                               category_id=Category.query.filter_by(slug=c['category']).one().id,
+                                               description=pt.description(c['name']), ingredients=pt.ingredients(c['name'])))
+                    elif p and old and not p.variants and ((p.weight or '').strip(), p.full_price) == old:
+                        p.price, p.weight = float(price), size
+                    else:
+                        done.append(f"KEPT {c['name']}")
+                        continue
+                    done.append(f"{c['name']}: {old} -> {(size, price)}")
+                db.session.get(SiteSetting, name).value = '\n'.join(done)
+                db.session.commit()
+                print(f'Price update {name}:', '; '.join(done), flush=True)
+            except Exception:
+                db.session.rollback()
+                app.logger.exception('Price update %s failed; nothing was changed', name)
+                continue
+            _seed_product_faqs()
+
+
 def update_pages():
     with app.app_context():
         for slug, body in PAGES.items():
