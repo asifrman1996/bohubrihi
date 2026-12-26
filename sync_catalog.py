@@ -207,6 +207,15 @@ def update_prices():
             _seed_product_faqs()
 
 
+def update_texts():
+    """Bring product texts that are still an older one of ours to the newest. A text written in the admin is kept."""
+    with app.app_context():
+        for p in Product.query.filter(Product.name.in_(pt.TEXTS)):
+            if pt.fingerprint(p.description) in pt.OLD_TEXTS:
+                p.description, p.ingredients = pt.description(p.name), pt.ingredients(p.name)
+        db.session.commit()
+
+
 def update_pages():
     with app.app_context():
         for slug, body in PAGES.items():

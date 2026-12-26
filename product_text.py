@@ -17,7 +17,7 @@ ING = {
     'Virgin coconut oil': 'ভার্জিন নারকেল তেল', 'Olive oil': 'অলিভ অয়েল', 'Almond oil': 'কাঠবাদামের তেল', 'Almond': 'কাঠবাদাম',
     'Castor oil': 'ক্যাস্টর অয়েল', 'Argan oil': 'আরগান অয়েল', 'Jojoba oil': 'জোজোবা অয়েল', 'Sunflower seed oil': 'সূর্যমুখীর তেল',
     'Black seed oil': 'কালোজিরার তেল', 'Neem oil': 'নিম তেল', 'Tea tree oil': 'টি-ট্রি অয়েল', 'Orange peel oil': 'কমলার খোসার তেল',
-    'Rose oil': 'গোলাপের তেল', 'Lavender oil': 'ল্যাভেন্ডার অয়েল', 'Essential oils': 'এসেনশিয়াল অয়েল',
+    'Rose oil': 'গোলাপের তেল', 'Oregano oil': 'অরিগানো অয়েল', 'Lavender oil': 'ল্যাভেন্ডার অয়েল', 'Essential oils': 'এসেনশিয়াল অয়েল',
     'Mineral oil': 'মিনারেল অয়েল', 'Lanolin oil': 'ল্যানোলিন অয়েল', 'Shea butter': 'শিয়া বাটার', 'Cocoa butter': 'কোকো বাটার',
     'Beeswax': 'মৌচাকের মোম', 'Glycerin': 'গ্লিসারিন', 'Vitamin E': 'ভিটামিন ই', 'Vitamin C': 'ভিটামিন সি', 'Vitamins': 'ভিটামিন',
     'Niacinamide': 'নায়াসিনামাইড', 'Hyaluronic acid': 'হায়ালুরোনিক অ্যাসিড', 'Kojic acid': 'কোজিক অ্যাসিড',
@@ -83,11 +83,12 @@ TEXTS = {
          'A powder pack for hair. For hair fall, rough hair and split ends.')),
     'Silk Hair Serum': _t(
         ('কয়েক ফোঁটাতেই সিল্কের মতো ছোঁয়া।', 'A silky touch in a few drops.'),
-        ('রুক্ষ আর ফ্রিজি চুল সামলে রাখার চকচকে ফিনিশের সিরাম।', 'A glossy serum to tame rough, frizzy hair.'),
-        ('শ্যাম্পু-কন্ডিশনারের পর হালকা ভেজা চুলে মাঝখান থেকে আগা পর্যন্ত লাগান। পার্লারের মতো ব্লো-ড্রাই চাইলে আগে Frizz Fighter দিয়ে তার ওপর এটা দিন।',
-         'After shampoo and conditioner, smooth through damp hair from mid-length to tips. For a salon-style blow-dry, layer it over Frizz Fighter.'),
-        'Cyclopentasiloxane, Dimethiconol, Argan oil, Saffron, Vitamin E, Fragrance',
-        ('চুলের গোড়ায় বা স্ক্যাল্পে লাগাবেন না।', 'Keep it off your roots and scalp.')),
+        ('রোজমেরি, জোজোবা আর ল্যাভেন্ডারের ঘন লিভ-ইন সিরাম। রুক্ষ, ফ্রিজি চুল, আগা ফাটা আর চুল পড়ার রুটিনে রাখতে পারেন। তেলতেলে বা চটচটে নয়, স্টাইল করাও সহজ।',
+         'A rich leave-in serum with rosemary, jojoba and lavender. For rough or frizzy hair, split ends and a hair-fall routine. Not oily or sticky, and it makes styling easier.'),
+        ('শ্যাম্পুর পর, ব্লো-ড্রাইয়ের আগে বা বাইরে যাওয়ার আগে ২-৩ ফোঁটা চুলের আগায় লাগান। স্ক্যাল্পে দিলে ২-৩ মিনিট ম্যাসাজ করুন। ধুতে হবে না। লম্বা বা ঘন চুলে একটু বেশি লাগবে।',
+         'After shampoo, before a blow-dry or before going out, smooth 2-3 drops over the ends. On the scalp, massage for 2-3 minutes. No need to rinse. Long or thick hair needs a little more.'),
+        'Rosemary, Jojoba oil, Aloe vera, Lavender oil, Vitamin E, Oregano oil',
+        ('প্রথমবার হাতের কব্জিতে একটু লাগিয়ে দেখে নিন। খোলার পর ৬ মাসের মধ্যে শেষ করুন।', 'Try a little on your wrist first. Finish it within 6 months of opening.')),
     'Anti-Dandruff Oil': _t(
         ('কালো জামা পরতে দুবার ভাবতে হয়?', 'Think twice before wearing black?'),
         ('নিম, টি-ট্রি আর কালোজিরার তেল। খুশকি, শুষ্ক আর চুলকানো স্ক্যাল্পের যত্নে।',
@@ -159,14 +160,21 @@ TEXTS = {
         ('দিন শুরু হোক জাফরান দিয়ে।', 'Start the day with saffron.'),
         ('জাফরান রেঞ্জের প্রিমিয়াম ফেসওয়াশ। উজ্জ্বলতার রুটিনে রাখতে পারেন।', 'The premium face wash of our saffron range, for a glow routine.'), WASH),
     'Brightening Serum': _t(
-        ('নিষ্প্রাণ ত্বকের রুটিনে একটা সিরাম।', 'A serum for a dull-skin routine.'),
-        ('মুখের যত্নের সিরাম, ৫০ মিলি।', 'A face serum, 50ml.')),
+        ('প্রতিদিন কয়েক ফোঁটা, ত্বকে সতেজ ভাব।', 'A few drops a day for a fresh look.'),
+        ('ভিটামিন সি-র হালকা সিরাম। নিষ্প্রাণ আর অসমান রঙের ত্বকের রুটিনে রাখতে পারেন। মুখে, ঘাড়ে আর হাতে চলে, চটচটে নয়।',
+         'A light vitamin C serum for dull, uneven-looking skin. Use it on your face, neck and hands. Not sticky.'),
+        ('মুখ ধুয়ে ২-৩ ফোঁটা আলতো করে লাগান, তারপর ময়েশ্চারাইজার। দিনে বাইরে গেলে সানস্ক্রিন দিন।',
+         'On a clean face, smooth in 2-3 drops, then moisturiser. Add sunscreen if you go out in the day.'),
+        'Vitamin C',
+        ('প্রথমবার হাতের কব্জিতে একটু লাগিয়ে দেখে নিন।', 'Try a little on your wrist first.')),
     'Cheek Serum': _t(
         ('লাগালেন, মিশে গেল, চটচট নেই।', 'On, absorbed, and not sticky.'),
-        ('আরগান অয়েল আর অ্যালোভেরার হালকা ফেস সিরাম। শুষ্ক, নিষ্প্রাণ ত্বকের যত্নে।', 'A light face serum with argan oil and aloe, for dry, dull skin.'),
-        ('পরিষ্কার মুখে কয়েক ফোঁটা আলতো করে লাগান।', 'Smooth a few drops over a clean face.'),
-        'Aloe vera, Argan oil, Mulberry root, Vitamin E, Glycerin',
-        ('ত্বক খুব তৈলাক্ত বা ব্রণপ্রবণ হলে জেল বেশি মানাতে পারে।', 'If your skin is very oily or acne-prone, a gel may suit you better.')),
+        ('টি-ট্রি অয়েল আর শসার নির্যাসের হালকা ফেস সিরাম। সংবেদনশীল, তৈলাক্ত বা ব্রণপ্রবণ ত্বকেও ব্যবহার করতে পারেন।',
+         'A light face serum with tea tree oil and cucumber extract. Sensitive, oily and acne-prone skin can use it too.'),
+        ('মুখ ধুয়ে মুছে নিন। ২-৩ ফোঁটা গালে আর পুরো মুখে আলতো চাপ দিয়ে লাগান, তারপর ময়েশ্চারাইজার। দিনে বাইরে গেলে সানস্ক্রিন দিন।',
+         'Wash and pat dry. Press 2-3 drops over your cheeks and face, then moisturiser. Add sunscreen if you go out in the day.'),
+        'Tea tree oil, Cucumber',
+        ('প্রথমবার হাতের কব্জিতে একটু লাগিয়ে দেখে নিন। জ্বালা করলে ধুয়ে ফেলুন।', 'Try a little on your wrist first. If it stings, rinse it off.')),
     'Cream Face Pack': _t(
         ('গুলতে হবে না, খুলেই মুখে।', 'No mixing. Open and apply.'),
         ('ক্রিমের মতো নরম ফেস প্যাক। ব্রণপ্রবণ ত্বকে আর ব্রণের দাগে ব্যবহার করতে পারেন।', 'A creamy face pack for acne-prone skin and acne marks.'),
@@ -415,4 +423,5 @@ OLD_TEXTS = set('''
 ac8aad40fa27 ad8439202bc8 adaa13be1f0b adb6c18b6271 b2fe0dfc9473 bb1bd2ed62be bca312c834af bd2c9592b6a7
 beef2f2a1a83 bfff1f526478 d256b05cdadd d6f7686696ea e38dc5158cbc e4c292f419db e85e948ef882 e970369956cd
 e989110a6338 ec23c2a015b0 ed49deacfc3c f12f4c43d321 f38f09d4cb08 f60c5073d1d0 fdc1e413c383
+f15b7c74c40a c31cc3acbc36 5aa1ec9cc57e
 '''.split())
