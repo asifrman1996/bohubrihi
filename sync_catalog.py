@@ -165,9 +165,10 @@ def update_once(name):
 
 
 # Each new price list: a name, and the products it changes with the size and price they had before.
+# None: a new product, or one that is no longer in storefront.py and is taken off the shop.
 PRICE_CHANGES = {'prices-2026-12-26': {
-    'Silk Hair Serum': ('30ml', 490), 'Cheek Serum': ('30ml', 490), 'Thick Root Serum': ('30ml', 490),
-    'Brightening Serum': None}}
+    'Silk Hair Serum': ('30ml', 490), 'Cheek Serum': ('30ml', 490), 'Brightening Serum': None},
+    'prices-2026-12-26-b': {'Thick Root Serum': None}}
 
 
 def update_prices():
@@ -193,6 +194,9 @@ def update_prices():
                         done.append(f"KEPT {c['name']}")
                         continue
                     done.append(f"{c['name']}: {old} -> {(size, price)}")
+                for p in Product.query.filter(Product.name.in_(set(before) - {c['name'] for c in sf.CATALOG})):
+                    p.in_stock = p.featured = False
+                    done.append(f'{p.name}: taken off')
                 db.session.get(SiteSetting, name).value = '\n'.join(done)
                 db.session.commit()
                 print(f'Price update {name}:', '; '.join(done), flush=True)

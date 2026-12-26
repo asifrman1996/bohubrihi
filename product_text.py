@@ -88,11 +88,6 @@ TEXTS = {
          'After shampoo and conditioner, smooth through damp hair from mid-length to tips. For a salon-style blow-dry, layer it over Frizz Fighter.'),
         'Cyclopentasiloxane, Dimethiconol, Argan oil, Saffron, Vitamin E, Fragrance',
         ('চুলের গোড়ায় বা স্ক্যাল্পে লাগাবেন না।', 'Keep it off your roots and scalp.')),
-    'Thick Root Serum': _t(
-        ('চুলের যত্ন শুরু হয় গোড়া থেকে।', 'Good hair care starts at the root.'),
-        ('চুলের গোড়ায় ব্যবহারের সিরাম। আগা ফাটা চুলের রুটিনেও রাখা যায়।', 'A serum for the roots. It also fits a split-ends routine.'),
-        ('কয়েক ফোঁটা চুলের গোড়ায় নিয়ে আঙুল দিয়ে আলতো করে ম্যাসাজ করুন।',
-         'Put a few drops on the roots and massage gently with your fingertips.')),
     'Anti-Dandruff Oil': _t(
         ('কালো জামা পরতে দুবার ভাবতে হয়?', 'Think twice before wearing black?'),
         ('নিম, টি-ট্রি আর কালোজিরার তেল। খুশকি, শুষ্ক আর চুলকানো স্ক্যাল্পের যত্নে।',

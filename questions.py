@@ -52,10 +52,6 @@ KINDS = {
         (('সিরাম দেওয়ার পর কি চুল ধুতে হয়?', 'Do I rinse it out?'),
          ('না। শ্যাম্পুর পর হালকা ভেজা চুলে দিয়ে রেখে দিন।', 'No. Put it on damp hair after shampoo and leave it in.')),
     ],
-    'root-serum': [
-        (('সিরাম দেওয়ার পর কি চুল ধুতে হয়?', 'Do I rinse it out?'),
-         ('না, গোড়ায় কয়েক ফোঁটা ম্যাসাজ করে রেখে দিন।', 'No. Massage a few drops into the roots and leave it.')),
-    ],
     'hair-mask': [
         (('চুলের প্যাক সপ্তাহে কয়দিন দেব?', 'How often should I use a hair pack?'),
          ('সপ্তাহে একদিন দিয়ে শুরু করুন। চুল বেশি রুক্ষ হলে দুই দিন দিতে পারেন।',
@@ -168,7 +164,7 @@ KINDS = {
     ],
 }
 
-SPECIAL = {'Thick Root Serum': 'root-serum', 'Cheek Serum': 'face-serum', 'Brightening Serum': 'face-serum', 'Vitamin Glow Shot': 'face-serum', 'Eye Gel': 'eye-gel',
+SPECIAL = {'Cheek Serum': 'face-serum', 'Brightening Serum': 'face-serum', 'Vitamin Glow Shot': 'face-serum', 'Eye Gel': 'eye-gel',
            'Lip Scrub': 'lip-scrub', 'Lip Soother': 'lip-balm', 'Hand Cream': 'hand-cream', 'Foot Cream': 'foot', 'Foot Revive': 'foot',
            'Silk Lotion': 'body-lotion', 'Saffron Body Wash': 'body-wash', 'Sunscreen': 'sunscreen', 'Sunshine BB Cream': 'bb-cream',
            'Anti-Dandruff Oil': 'dandruff-oil', 'Anti-Dandruff Shampoo': 'dandruff-shampoo', 'Ultra Hydrating Night Cream': 'night-cream',

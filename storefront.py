@@ -1,6 +1,6 @@
 """Price list, Bangla names and concern guide used by the storefront.
 
-Source: Bohubrihi price list of December 2026 (66 products, less Healing Oil and Hair Vanish Cream, which are no longer sold) and the moderators' Suggestion Guide.
+Source: Bohubrihi price list of December 2026 (66 products, less Healing Oil, Hair Vanish Cream and Thick Root Serum, which are no longer sold) and the moderators' Suggestion Guide.
 Neem Toner and Pore Minimizing Toner stay at 450, whatever the list says (the owner's decision).
 The small trial sizes on the price list are left out, except for soaps, which keep the 20g bar.
 sync_catalog.py copies prices and sizes from here into the database (PRICE_CHANGES there names the products of each new price list).
@@ -67,7 +67,6 @@ CATALOG = [
     _p('Hair Spa Mask', 'হেয়ার স্পা মাস্ক', HAIR, JAR, old_id=42, image='hair-spa-mask'),
     _p('Saffron Hair Oil', 'জাফরান হেয়ার অয়েল', HAIR, [('120ml', 450)], old_id=40, image='saffron-hair-oil', premium=True),
     _p('Saffron Shampoo', 'জাফরান শ্যাম্পু', HAIR, [('120ml', 450)], old_id=41, image='saffron-shampoo', premium=True),
-    _p('Thick Root Serum', 'থিক রুট সিরাম', HAIR, [('50ml', 490)], image='thick-root-serum'),
     _p('Bliss Cream', 'ব্লিস ক্রিম', FACE, JAR),
     _p('Charcoal Mask', 'চারকোল মাস্ক', FACE, JAR),
     _p('Charcoal Scrub', 'চারকোল স্ক্রাব', FACE, LIQUID, old_id=16, image='charcoal-scrub'),
@@ -142,7 +141,7 @@ CONCERNS = [
     _c('rough-hair', 'hair', 'রুক্ষ চুল', 'Rough hair', 'Bohubrihi Conditioner', 'Bohubrihi Hair Oil', 'Bohubrihi Shampoo', 'Hair Talc Pack', 'Silk Hair Serum'),
     _c('dandruff', 'hair', 'খুশকি', 'Dandruff', 'Anti-Dandruff Oil', 'Anti-Dandruff Shampoo'),
     _c('frizzy-hair', 'hair', 'ফ্রিজি চুল', 'Frizzy hair', 'Frizz Fighter', 'Silk Hair Serum'),
-    _c('split-ends', 'hair', 'আগা ফাটা', 'Split ends', 'Bohubrihi Conditioner', 'Bohubrihi Hair Oil', 'Bohubrihi Shampoo', 'Hair Talc Pack', 'Thick Root Serum', 'Hair Spa Mask'),
+    _c('split-ends', 'hair', 'আগা ফাটা', 'Split ends', 'Bohubrihi Conditioner', 'Bohubrihi Hair Oil', 'Bohubrihi Shampoo', 'Hair Talc Pack', 'Hair Spa Mask'),
     _c('thin-hair', 'hair', 'পাতলা চুল', 'Thin hair', 'Bohubrihi Conditioner', 'Bohubrihi Hair Oil', 'Bohubrihi Shampoo', 'Hair Talc Pack', 'Silk Hair Serum'),
     _c('oily-scalp', 'hair', 'তৈলাক্ত স্ক্যাল্প', 'Oily scalp', 'Frizz Fighter'),
     _c('dull-hair', 'hair', 'নিষ্প্রাণ চুল', 'Dull hair', 'Silk Hair Serum', 'Hair Mist', 'Saffron Hair Oil', 'Saffron Shampoo'),
