@@ -170,6 +170,16 @@ NOTES = {
     'Glow Silk Cream': ('সর্বোচ্চ ৪ ঘণ্টা রাখুন, তারপর ধুয়ে ফেলুন।', 'Leave on for 4 hours at most, then wash off.'),
 }
 
+# Must not be used during pregnancy (the COO, 28 December 2026). Said wherever the product or a set with it is shown.
+NOT_IN_PREGNANCY = ('Radiance Nectar',)
+
+
+def caution(*names):
+    """(Bangla, English) for the products or sets that need it, else None."""
+    found = [n for n in NOT_IN_PREGNANCY if key(n) in {key(x) for x in names}]
+    return found and (f"গর্ভাবস্থায় {' আর '.join(map(bn_name, found))} ব্যবহার করবেন না।", f"Do not use {' or '.join(found)} during pregnancy.") or None
+
+
 CATEGORY_BN = {HAIR: 'চুলের যত্ন', FACE: 'মুখের যত্ন', BODY: 'শরীরের যত্ন', SOAP: 'সাবান', 'accessories': 'অ্যাকসেসরিজ'}
 
 

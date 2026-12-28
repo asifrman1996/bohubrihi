@@ -24,6 +24,8 @@
       <li><a href="{{ url_for('product_detail', pid=bi.product.id) }}"><span>{{ picture(bi.product.image, bi.product.name, storefront.bn_name(bi.product.name)) }}</span><b>{{ show_name(bi.product.name) }}</b><small>{{ bi.quantity }} × {{ taka(bi.product.price) }}</small></a></li>
       {% endfor %}
     </ul>
+    {% set names = bundle['items']|map(attribute='product.name')|list %}{% set warn = storefront.caution(*names) %}
+    {% if warn %}<p class="notice bad"><b>{{ T(warn[0], warn[1]) }}</b></p>{% endif %}
     {% if bundle.in_stock %}
     <div class="buy">
       <span class="qty"><button type="button" data-step="-1" aria-label="{{ T('একটা কমান', 'One less') }}">−</button><span data-qty-out>1</span><button type="button" data-step="1" aria-label="{{ T('একটা বাড়ান', 'One more') }}">+</button></span>

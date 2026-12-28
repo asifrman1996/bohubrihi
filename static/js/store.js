@@ -75,7 +75,7 @@ function setQty(index, qty) {
 function cartLine(item, i) {
   return `<div class="line">
     <span class="line-pic">${item.image ? `<img src="${esc(imageSrc(item.image))}" alt="">` : ''}</span>
-    <div class="line-info"><b>${esc(lineName(item))}</b>
+    <div class="line-info"><b>${esc(lineName(item))}</b>${(window.CAUTION || []).includes(item.name) ? `<small class="caution">${T('গর্ভাবস্থায় ব্যবহার করবেন না', 'Not for use during pregnancy')}</small>` : ''}
       <span class="qty"><button type="button" data-qty="${i}" data-by="-1" aria-label="${T('একটা কমান', 'One less')}">−</button><span>${esc(item.qty)}</span><button type="button" data-qty="${i}" data-by="1" aria-label="${T('একটা বাড়ান', 'One more')}">+</button></span>
     </div>
     <div class="line-end"><b>${taka(item.price * item.qty)}</b><button type="button" class="link" data-remove="${i}">${T('বাদ দিন', 'Remove')}</button></div>

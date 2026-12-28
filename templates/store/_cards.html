@@ -37,6 +37,7 @@
 {% endmacro %}
 
 {% macro product_card(p, order=0, eager=False) %}
+{% set warn = storefront.caution(p.name) %}
 {% set bn = storefront.bn_name(p.name) %}
 {% set concerns = storefront.concerns_for(p.name) %}
 <article class="card t-{{ p.category.slug }}" data-item data-id="{{ p.id }}" data-name="{{ p.name }}" data-bn="{{ bn }}" data-price="{{ p.price }}" data-image="{{ sized_image_url(p.image, 440) }}" data-cat="{{ p.category.name }}" data-type="product"
@@ -48,6 +49,7 @@
   </a>
   <div class="card-body">
     <h3><a href="{{ url_for('product_detail', pid=p.id) }}">{{ both_names(p.name, bn) }}</a></h3>
+    {% if warn %}<p class="caution">{{ T('গর্ভাবস্থায় ব্যবহার করবেন না', 'Not for use during pregnancy') }}</p>{% endif %}
     {% if p.variants %}{{ size_picker(p, p.variants, p.id) }}{% elif p.weight %}<div class="sizes"><span class="size only">{{ p.weight }}</span></div>{% endif %}
     <div class="card-buy">
       <span class="price"><span data-price-out>{{ taka(p.price) }}</span> <s data-orig-out>{% if p.original_price and p.original_price > p.price %}{{ taka(p.original_price) }}{% endif %}</s></span>
@@ -58,6 +60,7 @@
 {% endmacro %}
 
 {% macro set_card(b, tint='t-sets') %}
+{% set names = b['items']|map(attribute='product.name')|list %}{% set warn = storefront.caution(*names) %}
 <article class="set {{ tint }}" data-item data-id="{{ b.id }}" data-name="{{ b.name }}" data-bn="{{ storefront.bn_name(b.name) }}" data-price="{{ b.price }}" data-image="{{ sized_image_url(b.image, 440) }}" data-cat="Bundle" data-type="bundle">
   {# Products still waiting for a photo are named in the list below. #}
   {% set pics = b['items']|selectattr('product.image')|list or b['items'] %}
@@ -67,6 +70,7 @@
   </a>
   <div class="set-body">
     <h3><a href="{{ url_for('bundle_detail', bid=b.id) }}">{{ both_names(b.name, storefront.bn_name(b.name)) }}</a></h3>
+    {% if warn %}<p class="caution">{{ T(warn[0], warn[1]) }}</p>{% endif %}
     {% if b.original_price > b.price %}<p class="saves">{{ T('আলাদা কেনার চেয়ে %s কম', '%s less than buying separately')|format(taka(b.original_price - b.price)) }}</p>{% endif %}
     <ul>{% for bi in b['items'] %}<li>{{ show_name(bi.product.name) }}{% if bi.quantity > 1 %} × {{ bi.quantity }}{% endif %}</li>{% endfor %}</ul>
     <div class="card-buy">

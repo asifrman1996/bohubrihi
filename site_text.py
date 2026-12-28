@@ -27,7 +27,7 @@ PAGES = {
 <p lang="bn">কনফার্ম হয়ে যাওয়ার পর বাতিল, ফেরত বা বদল করা যায় না।</p>''',
     'faq': '''<h2 lang="bn">প্রথমবার ব্যবহারের আগে কী করব?</h2><p lang="bn">হাতের ভেতরের দিকে অল্প লাগিয়ে দেখে তারপর ব্যবহার করুন।</p>
 <h2 lang="bn">ছেলেরা ব্যবহার করতে পারবে?</h2><p lang="bn">হ্যাঁ, সব প্রোডাক্ট ছেলে-মেয়ে সবাই ব্যবহার করতে পারেন।</p>
-<h2 lang="bn">গর্ভবতী বা বুকের দুধ খাওয়ালে?</h2><p lang="bn">ব্যবহারের আগে ডাক্তারের সাথে কথা বলে নিন। বাচ্চাদের জন্যও আগে ডাক্তারকে জিজ্ঞেস করুন।</p>
+<h2 lang="bn">গর্ভবতী বা বুকের দুধ খাওয়ালে?</h2><p lang="bn"><b>গর্ভাবস্থায় রেডিয়েন্স নেক্টার (Radiance Nectar) ব্যবহার করবেন না।</b> অন্যগুলো ব্যবহারের আগে ডাক্তারের সাথে কথা বলে নিন। বাচ্চাদের জন্যও আগে ডাক্তারকে জিজ্ঞেস করুন।</p>
 <h2 lang="bn">কোনটা আমার লাগবে বুঝতে পারছি না</h2><p lang="bn">হোম পেজে আপনার সমস্যাটা বেছে নিন, অথবা মেসেঞ্জারে লিখুন, আমরা সাজিয়ে দেব।</p>''',
     'privacy': f'''<h2 lang="bn">সাইট চলার জন্য যা লাগে</h2><p lang="bn">আপনার কার্ট আর বেছে নেওয়া ভাষা আপনার নিজের ফোন বা কম্পিউটারে সেভ থাকে। লগইন করলে বা অর্ডার দিলে একটা ছোট কুকি সেভ হয়, যাতে আপনি নিজের অর্ডারটা দেখতে পারেন। এগুলো বন্ধ করা যায় না।</p>
 <h2 lang="bn">পরেরবার সহজ করতে</h2><p lang="bn">সম্প্রতি দেখা প্রোডাক্ট, শেষ অর্ডারে কী নিয়েছিলেন, আর অর্ডারের সময় দেওয়া নাম, নম্বর, ঠিকানা ও ইমেইল আপনার এই ফোন বা কম্পিউটারে সেভ থাকে, যাতে আবার লিখতে না হয়। অন্য কেউ ফোনটা ব্যবহার করলে অর্ডারের পেজে "আপনি নন? মুছে দিন" চাপলেই এগুলো মুছে যাবে।</p>
@@ -41,7 +41,8 @@ PAGES = {
 
 # Earlier versions of these texts. A page that still has one is updated when the server starts;
 # a page that was edited in the admin is left alone.
-OLD_PAGES = {'e4ec872897bf', 'c0fd27f65357'}  # privacy, before our own visit count and before it said how long pages are read
+OLD_PAGES = {'e4ec872897bf', 'c0fd27f65357',  # privacy, before our own visit count and before it said how long pages are read
+             'c206574c9f18'}  # faq, before the Radiance Nectar warning
 
 PAGES_EN = {
     'about': '''<p>Bohubrihi Organics is a Bangladeshi skincare and haircare brand. Our range has more than 60 products for skin, hair and body, all made by hand.</p>
@@ -55,7 +56,7 @@ PAGES_EN = {
 <p>Once an order is confirmed it can't be cancelled, returned or exchanged.</p>''',
     'faq': '''<h2>What should I do before using something for the first time?</h2><p>Try a little on the inside of your arm first, then use it.</p>
 <h2>Can men use these?</h2><p>Yes, every product is for everyone.</p>
-<h2>Pregnant or breastfeeding?</h2><p>Please talk to your doctor before using anything. Ask a doctor first for children too.</p>
+<h2>Pregnant or breastfeeding?</h2><p><b>Do not use Radiance Nectar during pregnancy.</b> Please talk to your doctor before using anything else. Ask a doctor first for children too.</p>
 <h2>Not sure what you need?</h2><p>Choose your concern on the home page, or message us and we'll put a routine together for you.</p>''',
     'privacy': f'''<h2>What the site needs to work</h2><p>Your cart and the language you chose are saved on your own phone or computer. When you log in or order, a small cookie is saved so you can see your own order. These can't be switched off.</p>
 <h2>To save you time next visit</h2><p>Products you viewed recently, what you last ordered, and the name, number, address and email you gave are saved on this phone or computer, so you don't have to type them again. If someone else uses it, tap "Not you? Clear" on the order page and they are removed.</p>
