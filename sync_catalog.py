@@ -216,6 +216,22 @@ def update_texts():
         db.session.commit()
 
 
+# New pictures for products that are already on sale, with the picture each had before. One chosen in the admin is kept.
+OLD_PICTURES = {'Silk Hair Serum': 'products/silk-hair-serum.webp', 'Cheek Serum': 'products/cheek-serum.webp', 'Brightening Serum': ''}
+
+
+def update_pictures():
+    with app.app_context():
+        for c in sf.CATALOG:
+            if c['name'] not in OLD_PICTURES:
+                continue
+            old, new = OLD_PICTURES[c['name']], f"products/{c['image']}.webp"
+            Product.query.filter(Product.name == c['name'], db.func.coalesce(Product.image, '') == old).update({'image': new}, synchronize_session=False)
+            if old:
+                BlogPost.query.filter_by(cover_image=old).update({'cover_image': new}, synchronize_session=False)
+        db.session.commit()
+
+
 def update_pages():
     with app.app_context():
         for slug, body in PAGES.items():

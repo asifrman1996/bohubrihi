@@ -1739,6 +1739,7 @@ if 'gunicorn' in sys.modules:  # the real web server, not a script that imports 
         sync_catalog.update_once('new-website-2026-12')
         sync_catalog.update_prices()
         sync_catalog.update_texts()
+        sync_catalog.update_pictures()
         sync_catalog.update_pages()
         sync_catalog.add_guides()
         copies.clear()

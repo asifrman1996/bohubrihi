@@ -95,7 +95,7 @@ POSTS = [
 <h2>When to see a doctor</h2><p>See a skin doctor if pimples are large and painful, if pits are forming, or if two or three months of care have not helped. If your periods are irregular and you get pimples on your chin, tell the doctor. Hormones may be the reason.</p>
 <p>Sources: American Academy of Dermatology on <a href="https://www.aad.org/public/diseases/acne/skin-care/tips" rel="noopener">acne care</a> and <a href="https://www.aad.org/public/everyday-care/skin-care-basics/care/face-washing-101" rel="noopener">washing your face</a></p>'''), old=('a6be390c5408',)),
 
-    _p('hair-serum-how-to-use', ['frizzy-hair', 'rough-hair'], 'silk-hair-serum',
+    _p('hair-serum-how-to-use', ['frizzy-hair', 'rough-hair'], 'silk-hair-serum-50ml',
        ('হেয়ার সিরাম ব্যবহারের নিয়ম: চুল সিল্কি রাখতে কখন, কতটুকু', 'How to use hair serum for silky hair: when and how much'),
        ('''<p>পার্লার থেকে বের হওয়ার দিন চুল কী সুন্দর! পরদিন নিজে শ্যাম্পু করলেন, আর চুল ফুলে ঝাঁকড়া। পার্লারের সেই ফিনিশের পেছনে অনেক সময় থাকে কয়েক ফোঁটা সিরাম। জিনিসটা সহজ, শুধু নিয়মটা জানা চাই।</p>
 <h2>সিরাম আসলে কী করে?</h2><p>সিরাম চুলের ওপর পাতলা একটা আস্তর দেয়। তাতে চুল মসৃণ দেখায়, জট কম লাগে, আর বর্ষার ভেজা বাতাসে কম ফোলে। মনে রাখবেন, এটা চুলের সাজ আর সুরক্ষা। সিরাম চুল গজায় না, ফাটা আগা জোড়াও লাগায় না, শুধু কম চোখে পড়ে।</p>
