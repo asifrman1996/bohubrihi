@@ -4,7 +4,7 @@
 {% block content %}{{ product_tabs('sets') }}
 {% if bundles %}<div class="list">{% for b in bundles %}<div class="row{% if not b.in_stock %} gone{% endif %}">
   <a href="{{ url_for('admin_edit_bundle', bid=b.id) }}" tabindex="-1" aria-hidden="true">{{ thumb(sized_image_url(b.image or (b['items'][0].product.image if b['items'] else ''), 100)) }}</a>
-  <div class="grow"><a href="{{ url_for('admin_edit_bundle', bid=b.id) }}"><b>{{ b.name }}</b></a><div class="soft small">{{ b.full_price|taka }} · {% for i in b['items'] %}{{ i.product.name }}{% if not i.product.in_stock %} (hidden){% endif %}{% if i.quantity > 1 %} × {{ i.quantity }}{% endif %}{{ ', ' if not loop.last }}{% else %}<span class="bad">No products in it</span>{% endfor %}</div></div>
+  <div class="grow"><a href="{{ url_for('admin_edit_bundle', bid=b.id) }}"><b>{{ b.name }}</b></a><div class="soft small">{{ b.full_price|taka }} · {% for i in b['items'] %}{{ i.product.name }}{% if i.product.sold_out %} (out of stock){% endif %}{% if not i.product.in_stock %} (hidden){% endif %}{% if i.quantity > 1 %} × {{ i.quantity }}{% endif %}{{ ', ' if not loop.last }}{% else %}<span class="bad">No products in it</span>{% endfor %}</div></div>
   {{ toggle('in_stock', b.in_stock, url=url_for('admin_quick_bundle', bid=b.id), label=b.name ~ ' on the website') }}</div>{% endfor %}</div>
 {% else %}<div class="card empty"><b>No sets yet</b>A set is a few products sold together for less.</div>{% endif %}
 {% endblock %}

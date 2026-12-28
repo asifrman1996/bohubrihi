@@ -283,11 +283,14 @@ def setup(app, shop):
     @app.route('/admin/products/<int:pid>/quick', methods=['POST'])
     @admin_required
     def admin_quick_product(pid):
-        """In stock or not, and the price, straight from the list."""
+        """Shown or hidden, out of stock or not, and the price, straight from the list."""
         product, back = Product.query.get_or_404(pid), url_for('admin_products')
         if 'in_stock' in request.form:
             product.in_stock = request.form['in_stock'] == '1'
             says = f'{product.name} is {"on the website" if product.in_stock else "hidden from the website"}.'
+        elif 'sold_out' in request.form:
+            set_sold_out(product, request.form['sold_out'] == '1')
+            says = f'{product.name} is {"out of stock now. Nobody can order it" if product.sold_out else "back in stock"}.'
         else:
             price = number(request.form.get('price'), 1)
             if price is None:
@@ -299,6 +302,11 @@ def setup(app, shop):
         db.session.commit()
         refresh_sets(pid)
         return done(says, back)
+
+    def set_sold_out(product, on):
+        ids = shop.sold_out_ids() - {product.id} | ({product.id} if on else set())
+        save_setting('sold_out', json.dumps(sorted(ids)))
+        shop.g.json_settings['sold_out'] = sorted(ids)
 
     def refresh_sets(pid):
         """What the products in a set cost one by one."""
@@ -377,6 +385,7 @@ def setup(app, shop):
             product.images = [ProductImage(image_url=p, sort_order=i, is_primary=i == 0) for i, p in enumerate(photos)] if len(photos) > 1 else []
         db.session.add(product)
         db.session.flush()
+        set_sold_out(product, request.form.get('sold_out') == '1')
         ProductFAQ.query.filter_by(product_id=product.id).delete()
         for i, f in enumerate(json_list(request.form.get('faqs'))):
             question, answer = str(f.get('q') or '').strip()[:400], str(f.get('a') or '').strip()

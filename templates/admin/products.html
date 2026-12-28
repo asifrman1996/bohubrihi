@@ -3,14 +3,14 @@
 {% block action %}<a class="btn" href="{{ url_for('admin_add_product') }}">{{ icon('plus') }}Add</a>{% endblock %}
 {% block content %}{{ product_tabs('products') }}
 <div class="find">{{ icon('find') }}<input type="search" data-find placeholder="Find a product" aria-label="Find a product" autocomplete="off"></div>
-<div class="tabs" role="group" aria-label="Show"><button type="button" data-group="" aria-pressed="true">All</button>{% for c in categories if c.products %}<button type="button" data-group="c{{ c.id }}" aria-pressed="false">{{ c.name }}</button>{% endfor %}<button type="button" data-group="nophoto" aria-pressed="false">No photo</button><button type="button" data-group="hidden" aria-pressed="false">Hidden</button></div>
-<p class="soft small" style="margin-bottom:8px">The switch shows a product on the website or hides it.</p>
+<div class="tabs" role="group" aria-label="Show"><button type="button" data-group="" aria-pressed="true">All</button>{% for c in categories if c.products %}<button type="button" data-group="c{{ c.id }}" aria-pressed="false">{{ c.name }}</button>{% endfor %}<button type="button" data-group="nophoto" aria-pressed="false">No photo</button><button type="button" data-group="hidden" aria-pressed="false">Hidden</button><button type="button" data-group="soldout" aria-pressed="false">Out of stock</button></div>
+<p class="soft small" style="margin-bottom:8px"><b>On website</b> shows a product or hides it. <b>Out of stock</b> keeps it on the website, but nobody can order it.</p>
 <div class="list">{% for p in products %}
-  <div class="row{% if not p.in_stock %} gone{% endif %}" data-row data-words="{{ (p.name ~ ' ' ~ storefront.bn_name(p.name))|lower }}" data-in="c{{ p.category_id }}{% if not p.image %} nophoto{% endif %}{% if not p.in_stock %} hidden{% endif %}">
+  <div class="row{% if not p.in_stock %} gone{% endif %}" data-row data-words="{{ (p.name ~ ' ' ~ storefront.bn_name(p.name))|lower }}" data-in="c{{ p.category_id }}{% if not p.image %} nophoto{% endif %}{% if not p.in_stock %} hidden{% endif %}{% if p.sold_out %} soldout{% endif %}">
     <a href="{{ url_for('admin_edit_product', pid=p.id) }}" tabindex="-1" aria-hidden="true">{{ thumb(sized_image_url(p.image, 100)) }}</a>
     <div class="grow"><a href="{{ url_for('admin_edit_product', pid=p.id) }}"><b>{{ p.name }}</b></a><div class="soft small num">{% if p.variants %}{% for v in p.variants %}{{ v.label }} {{ v.full_price|taka }}{{ ' · ' if not loop.last }}{% endfor %}{% else %}{{ p.weight ~ ' ' if p.weight }}{{ p.full_price|taka }}{% endif %}{% if p.sale_percent %} · <span class="bad">{{ p.sale_percent }}% off now</span>{% endif %}</div></div>
     {% if not p.variants %}<div class="unit wide-only" style="width:120px"><input data-quick="{{ url_for('admin_quick_product', pid=p.id) }}" name="price" value="{{ p.full_price|round|int }}" inputmode="numeric" aria-label="Price of {{ p.name }}" style="min-height:42px"></div>{% endif %}
-    {{ toggle('in_stock', p.in_stock, url=url_for('admin_quick_product', pid=p.id), label=p.name ~ ' on the website') }}
+    <div class="switches">{{ toggle('in_stock', p.in_stock, 'On website', url=url_for('admin_quick_product', pid=p.id), label=p.name ~ ' on the website') }}{{ toggle('sold_out', p.sold_out, 'Out of stock', url=url_for('admin_quick_product', pid=p.id), label=p.name ~ ' out of stock') }}</div>
   </div>{% endfor %}
 </div><div class="empty" data-none hidden><b>No product found</b>Try another word or category.</div>
 {% endblock %}

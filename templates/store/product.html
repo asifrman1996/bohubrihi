@@ -4,6 +4,7 @@
 {% set note = storefront.NOTES.get(product.name) %}
 {% set concerns = storefront.concerns_for(product.name) %}
 {% set warn = storefront.caution(product.name) %}
+{% set can_buy = product.in_stock and not product.sold_out %}
 {% set gallery = product_images|sort(attribute='is_primary', reverse=true)|map(attribute='image_url')|list or ([product.image] if product.image else []) %}
 {% block title %}{{ show_name(product.name).split(' (')[0] }}{% if bn and lang == 'bn' %} ({{ product.name }}){% endif %} {{ T('দাম', 'price in Bangladesh') }} | Bohubrihi{% endblock %}
 {% block description %}{{ seo.plain(about or product.short_description, 105) }} {{ T('দাম ৳%s', 'Price ৳%s')|format(product.price|int) }}{{ T('। সারা দেশে ক্যাশ অন ডেলিভারি।', '. Cash on delivery all over Bangladesh.') }}{% endblock %}
@@ -11,7 +12,7 @@
 {% block og_image %}{{ seo.full(sized_image_url(gallery[0], 1000)) if gallery else seo.SITE ~ '/static/img/share.jpg' }}{% endblock %}
 {% block head %}
 <meta property="product:price:amount" content="{{ product.price|int }}"><meta property="product:price:currency" content="BDT">
-<script type="application/ld+json">{{ seo.product_data(show_name(product.name), T(product.name, bn), (T(warn[0], warn[1]) ~ ' ' if warn else '') ~ seo.plain(about, 400), gallery|map('image_url')|list, product.price, product.in_stock, page_address(address_lang), product.category.name, reviews, delivery_charge=delivery_most)|tojson }}</script>
+<script type="application/ld+json">{{ seo.product_data(show_name(product.name), T(product.name, bn), (T(warn[0], warn[1]) ~ ' ' if warn else '') ~ seo.plain(about, 400), gallery|map('image_url')|list, product.price, can_buy, page_address(address_lang), product.category.name, reviews, delivery_charge=delivery_most)|tojson }}</script>
 <script type="application/ld+json">{{ seo.breadcrumbs((T('সব প্রোডাক্ট', 'Shop'), seo.address('/shop', address_lang)), (cat_name(product.category), seo.address('/shop', address_lang, '?category=' ~ product.category.slug)), (show_name(product.name), page_address(address_lang)))|tojson }}</script>
 {% endblock %}
 
@@ -39,7 +40,7 @@
     {% elif product.weight %}<div class="sizes"><span class="size only">{{ product.weight }}</span></div>{% endif %}
 
     {% if warn %}<p class="notice bad"><b>{{ T(warn[0], warn[1]) }}</b></p>{% endif %}
-    {% if product.in_stock %}
+    {% if can_buy %}
     <div class="buy" id="buy">
       <span class="qty"><button type="button" data-step="-1" aria-label="{{ T('একটা কমান', 'One less') }}">−</button><span data-qty-out>1</span><button type="button" data-step="1" aria-label="{{ T('একটা বাড়ান', 'One more') }}">+</button></span>
       <button type="button" class="btn" data-add>{{ T('কার্টে যোগ করুন', 'Add to cart') }}</button>
@@ -50,7 +51,7 @@
       <li>{{ T('ঢাকায় সাধারণত ২-৪ দিনে, বাইরে ৩-৬ দিনে পৌঁছায়। টাকা দেবেন পার্সেল হাতে পেয়ে।', 'Usually 2-4 days in Dhaka, 3-6 days outside. Pay when the parcel is in your hands.') }}</li>
       <li>{% if lang == 'bn' %}ভাঙা বা কম থাকলে পার্সেল খোলার ভিডিওসহ <a href="https://m.me/bohubrihicosmeticsofficial1908" target="_blank" rel="noopener">মেসেঞ্জারে জানান</a>।{% else %}Broken or missing? <a href="https://m.me/bohubrihicosmeticsofficial1908" target="_blank" rel="noopener">Message us</a> with a video of you opening the parcel.{% endif %}</li>
     </ul>
-    {% else %}<p class="notice bad">{{ T('এই প্রোডাক্টটা এখন নেই।', "This product isn't available right now.") }} <a href="{{ url_for('shop') }}">{{ T('যা আছে দেখুন', 'See what is') }}</a></p>{% endif %}
+    {% else %}<p class="notice bad"><b>{{ T('স্টক শেষ।', 'Out of stock.') }}</b> {{ T('এই প্রোডাক্টটা এখন নেই।', "This product isn't available right now.") }} <a href="{{ url_for('shop') }}">{{ T('যা আছে দেখুন', "See what's available") }}</a></p>{% endif %}
 
     {% if concerns %}
     <div class="suits"><h2>{{ T('যে সমস্যায় ব্যবহার করতে পারেন', 'You can use it for') }}</h2>
@@ -76,7 +77,7 @@
     {% if guides %}<nav class="guides" aria-label="{{ T('পড়ে দেখুন', 'Worth reading') }}"><b>{{ T('পড়ে দেখুন', 'Worth reading') }}</b>{% for x in guides %}<a href="{{ url_for('blog_post', slug=x.slug) }}">{{ x.title }}</a>{% endfor %}</nav>{% endif %}
   </div>
 
-  {% if product.in_stock %}
+  {% if can_buy %}
   <div class="buybar" id="buybar" aria-hidden="true"><span><b>{{ show_name(product.name) }}</b> <span data-size-out></span></span><b data-price-out>{{ taka(product.price) }}</b><button type="button" class="btn" data-add tabindex="-1">{{ T('যোগ করুন', 'Add') }}</button></div>
   {% endif %}
 </article>

@@ -61,7 +61,10 @@ document.addEventListener('change', async e => {
   toast(a.says, { wrong: !a.ok });
   if (!a.ok) isSwitch ? el.checked = before : el.value = before;
   else if (!isSwitch) el.defaultValue = el.value;
-  if (isSwitch) el.closest('.row')?.classList.toggle('gone', !el.checked);
+  if (el.name === 'sold_out') {
+    const row = el.closest('[data-row]');
+    row.dataset.in = row.dataset.in.replace(' soldout', '') + (el.checked ? ' soldout' : '');
+  } else if (isSwitch) el.closest('.row')?.classList.toggle('gone', !el.checked);
 });
 
 document.addEventListener('click', async e => {

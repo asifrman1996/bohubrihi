@@ -13,7 +13,7 @@
       <label class="field" style="margin-top:16px"><span>Ingredients</span><textarea name="ingredients">{{ product.ingredients or '' }}</textarea></label></section>
   </div>
   <div>
-    <section class="card">{{ toggle('in_stock', product.in_stock, 'Show on the website') }}
+    <section class="card">{{ toggle('in_stock', product.in_stock, 'Show on the website') }}<br>{{ toggle('sold_out', product.sold_out, 'Out of stock') }}<p class="soft small">Out of stock keeps it on the website, but nobody can order it.</p>
       <label class="field" style="margin-top:12px"><span>Category</span><select name="category_id">{% if not product.id %}<option value="">Choose…</option>{% endif %}{% for c in categories %}<option value="{{ c.id }}"{% if c.id == product.category_id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label></section>
     <section class="card"><h2>Good for</h2><p class="soft small">Customers find the product under these.</p>
       {% for group, _, en in storefront.CONCERN_GROUPS %}<span class="label"{% if not loop.first %} style="margin-top:14px"{% endif %}>{{ en }}</span><div class="checks">{% for c in storefront.CONCERNS if c.group == group %}<label><input type="checkbox" name="concerns" value="{{ c.slug }}"{% if c.slug in concerns %} checked{% endif %}><span>{{ c.en }}</span></label>{% endfor %}</div>{% endfor %}</section>

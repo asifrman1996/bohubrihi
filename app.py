@@ -127,6 +127,11 @@ def json_setting(key, default):
     return default if parsed[key] is None else parsed[key]
 
 
+def sold_out_ids():
+    """Products that are out of stock: still on the website, but nobody can order them. in_stock means "shown on the website"."""
+    return set(json_setting('sold_out', []))
+
+
 # What the admin wrote about products: storefront.py asks for it.
 storefront.own = lambda: json_setting('product_own', {}) if has_app_context() else {}
 storefront.renamed = lambda: json_setting('product_renamed', {}) if has_app_context() else {}
@@ -325,6 +330,10 @@ class Product(offers.Priced, db.Model):
                              order_by='ProductImage.sort_order',
                              cascade='all, delete-orphan')
 
+    @property
+    def sold_out(self):
+        return self.id in sold_out_ids()
+
 
 class Review(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -348,6 +357,11 @@ class Bundle(offers.PricedSet, db.Model):
     is_deal = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     items = db.relationship('BundleItem', backref='bundle', lazy=True, cascade='all, delete-orphan')
+
+    @property
+    def sold_out(self):
+        """A set cannot be sent while one of its products is out of stock."""
+        return any(i.product_id in sold_out_ids() for i in self.items)
 
     @property
     def savings(self):
@@ -948,9 +962,9 @@ def _with_bundle_items(query):
 @app.route('/')
 @cached_page()
 def index():
-    products = _with_card_data(Product.query).filter_by(in_stock=True).all()
+    products = [p for p in _with_card_data(Product.query).filter_by(in_stock=True).all() if not p.sold_out]
     featured = best_sellers(products)
-    bundles = _with_bundle_items(Bundle.query).filter_by(featured=True, in_stock=True).order_by(Bundle.id).all()
+    bundles = [b for b in _with_bundle_items(Bundle.query).filter_by(featured=True, in_stock=True).order_by(Bundle.id).all() if not b.sold_out]
     testimonials = Testimonial.query.filter_by(active=True).order_by(Testimonial.created_at.desc()).all()
     hero = top_products(products)
     return render_template('store/index.html',
@@ -974,8 +988,8 @@ def shop():
     search = request.args.get('q', '').strip()
     products = _with_card_data(Product.query).filter_by(in_stock=True).all()
     order = {k: i for i, k in enumerate(storefront.BY_KEY)}
-    # Best sellers first, products still waiting for a photo last.
-    products.sort(key=lambda p: (not p.image, not p.featured, order.get(storefront.key(p.name), len(order)), -p.id))
+    # Best sellers first, products still waiting for a photo and those out of stock last.
+    products.sort(key=lambda p: (p.sold_out, not p.image, not p.featured, order.get(storefront.key(p.name), len(order)), -p.id))
     bundles = _with_bundle_items(Bundle.query).filter_by(in_stock=True).order_by(Bundle.id).all()
     return render_template('store/shop.html', products=products, categories=categories, bundles=bundles,
                            active_cat=active_cat, concern=concern, search=search, guides=guides_for([concern['slug']] if concern else [], 3), popular=_popular(products))
@@ -991,6 +1005,7 @@ def guides_for(concerns, limit):
 
 
 def _popular(products):
+    products = [p for p in products if not p.sold_out]
     picks = [storefront.key(n) for n in storefront.HOME_PICKS]
     if json_setting('home_picks', None) is not None:
         return [p for p in best_sellers(products) if p.image]
@@ -1051,7 +1066,7 @@ def _search_index():
     products = _with_card_data(Product.query).filter_by(in_stock=True).all()
     order = {k: i for i, k in enumerate(storefront.BY_KEY)}
     products.sort(key=lambda p: (not p.image, not p.featured, order.get(storefront.key(p.name), len(order))))
-    ids = {storefront.key(p.name): p.id for p in products if p.image}
+    ids = {storefront.key(p.name): p.id for p in products if p.image and not p.sold_out}
 
     def sizes(p):
         return [dict(label=v.label.strip(), price=v.price) for v in p.variants if v.in_stock]
@@ -1059,13 +1074,13 @@ def _search_index():
     def goes(name):
         return [ids[k] for k in storefront.goes_with(name) if k in ids][:4]
 
-    bundles = [dict(id=b.id, name=b.name, bn=storefront.bn_name(b.name), price=b.price, image=sized_image_url(b.image, 100),
+    bundles = [dict(id=b.id, sold=b.sold_out, name=b.name, bn=storefront.bn_name(b.name), price=b.price, image=sized_image_url(b.image, 100),
                     has=[bi.product_id for bi in b.items],
                     goes=[i for bi in b.items for i in goes(bi.product.name)])
                for b in Bundle.query.filter_by(in_stock=True).all()]
     return dict(
         bundles=bundles,
-        products=[dict(id=p.id, cat=p.category.name, sizes=sizes(p), goes=goes(p.name), name=p.name, bn=storefront.bn_name(p.name), price=p.price, tint=p.category.slug,
+        products=[dict(id=p.id, sold=p.sold_out, cat=p.category.name, sizes=sizes(p), goes=goes(p.name), name=p.name, bn=storefront.bn_name(p.name), price=p.price, tint=p.category.slug,
                        image=sized_image_url(p.image, 100), words=storefront.search_words(p.name, p.category.name),
                        parts=storefront.search_parts(p.name)) for p in products],
         concerns=[dict(slug=c['slug'], bn=c['bn'], en=c['en'], tint=storefront.GROUP_TINT[c['group']],
@@ -1100,7 +1115,7 @@ def _related_products(product, limit=4):
     """Products the guide suggests for the same concern, then others in the category."""
     names = [n for c in storefront.concerns_for(product.name) for n in c['products']]
     wanted = list(dict.fromkeys(storefront.key(n) for n in names))
-    others = _with_card_data(Product.query).filter(Product.in_stock.is_(True), Product.id != product.id).all()
+    others = [p for p in _with_card_data(Product.query).filter(Product.in_stock.is_(True), Product.id != product.id).all() if not p.sold_out]
     matches = sorted((p for p in others if storefront.key(p.name) in wanted),
                      key=lambda p: wanted.index(storefront.key(p.name)))
     same_category = [p for p in others if p.category_id == product.category_id and p not in matches]
@@ -1198,7 +1213,7 @@ def price_cart(cart):
             record, kind, category = db.session.get(Bundle, item_id), 'bundle', 'Bundle'
         else:
             record, kind, category = db.session.get(Product, item_id), 'product', None
-        if not record or not record.in_stock:
+        if not record or not record.in_stock or record.sold_out:
             changed = True
             continue
 
@@ -1425,7 +1440,7 @@ def blog_post(slug):
     concerns = [c for c in storefront.CONCERNS if c['slug'] in guides.BY_SLUG.get(slug, {}).get('concerns', [])]
     order = [storefront.key(n) for c in concerns for n in c['products']]
     products = [p for p in _with_card_data(Product.query).filter_by(in_stock=True).all() if storefront.key(p.name) in order] if order else []
-    products.sort(key=lambda p: (not p.image, order.index(storefront.key(p.name))))
+    products.sort(key=lambda p: (p.sold_out, not p.image, order.index(storefront.key(p.name))))
     return render_template('store/blog_post.html', post=post, title=title, body=body, concerns=concerns, products=products[:4])
 
 
@@ -1742,6 +1757,7 @@ if 'gunicorn' in sys.modules:  # the real web server, not a script that imports 
         sync_catalog.update_pictures()
         sync_catalog.update_pages()
         sync_catalog.add_guides()
+        sync_catalog.start_sold_out()
         copies.clear()
     # In the background, because the server stops a start that takes longer than 30 seconds.
     threading.Thread(target=_start, daemon=True).start()

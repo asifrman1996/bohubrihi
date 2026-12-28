@@ -117,7 +117,7 @@ async function orderAgain(items) {
   items.forEach(old => {
     const type = typeOf(old), [name, size] = old.name.split(' – ');
     const record = (type === 'bundle' ? shop.bundles : shop.products).find(r => r.id === old.id && r.name === name);
-    const line = record && lineFor(record, type, size);
+    const line = record && !record.sold && lineFor(record, type, size);
     if (!line) return missing++;
     const have = cart.find(i => i.id === line.id && typeOf(i) === type && i.name === line.name);
     if (!have) addToCart(line, old.qty);  // a second tap adds nothing
@@ -403,7 +403,7 @@ function searchItems(items, query) {
       const { hits, near } = searchItems(data.products, q);
       box.innerHTML = (concerns.near || !concerns.hits.length ? '' : `<div class="chips">${chips(concerns.hits.slice(0, 3))}</div>`)
         + (near ? `<p>${T('হুবহু মেলেনি। কাছাকাছি যা আছে:', 'No exact match. These are the closest:')}</p>` : '')
-        + hits.slice(0, 5).map(p => `<a class="hit t-${esc(p.tint)}" href="/product/${p.id}"><span class="hit-pic">${p.image ? `<img src="${esc(p.image)}" alt="" width="48" height="48">` : ''}</span><span>${esc(both(p))}</span><b>${taka(p.price)}</b></a>`).join('')
+        + hits.slice(0, 5).map(p => `<a class="hit t-${esc(p.tint)}" href="/product/${p.id}"><span class="hit-pic">${p.image ? `<img src="${esc(p.image)}" alt="" width="48" height="48">` : ''}</span><span>${esc(both(p))}</span><b>${p.sold ? T('স্টক শেষ', 'Out of stock') : taka(p.price)}</b></a>`).join('')
         + (hits.length > 5 && !near ? `<button class="link">${T(`সব ${hits.length}টি দেখুন`, `See all ${hits.length}`)}</button>` : '')
         + (hits.length ? '' : `<p>${T('এই নামে কিছু পাইনি। অন্যভাবে লিখে দেখুন।', 'Nothing found for that. Try another word.')}</p>`);
     }
@@ -563,7 +563,7 @@ if (openProduct) {
   }
   if (seen.length) {
     rows.push(`<div class="seen" tabindex="0" role="group" aria-label="${T('সম্প্রতি দেখেছেন', 'Recently viewed')}">${seen.map(p =>
-      `<a class="t-${esc(p.tint)}" href="/product/${p.id}"><span class="seen-pic">${p.image ? `<img src="${esc(p.image)}" alt="">` : ''}</span><span>${esc(BN && p.bn || p.name)}</span><b>${taka(p.price)}</b></a>`).join('')}</div>`);
+      `<a class="t-${esc(p.tint)}" href="/product/${p.id}"><span class="seen-pic">${p.image ? `<img src="${esc(p.image)}" alt="">` : ''}</span><span>${esc(BN && p.bn || p.name)}</span><b>${p.sold ? T('স্টক শেষ', 'Out of stock') : taka(p.price)}</b></a>`).join('')}</div>`);
   }
   if (!rows.length) return;
   box.innerHTML = `<h2>${T('যেখানে থেমেছিলেন', 'Pick up where you left off')}</h2>${rows.join('')}`;

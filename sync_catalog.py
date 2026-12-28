@@ -241,6 +241,15 @@ def update_pages():
         db.session.commit()
 
 
+def start_sold_out():
+    """What was out of stock when the switch was made (28 December 2026). Runs once; after that only the admin changes it."""
+    with app.app_context():
+        if not db.session.get(SiteSetting, 'sold_out'):
+            ids = [i for i, in db.session.query(Product.id).filter(Product.name == 'Double Cleansing Bar')]
+            db.session.add(SiteSetting(key='sold_out', value=json.dumps(ids)))
+            db.session.commit()
+
+
 def add_guides():
     """Put each guide of posts.py on the blog once. Editing or deleting it in the admin is final."""
     with app.app_context():
