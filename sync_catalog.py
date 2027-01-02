@@ -168,7 +168,8 @@ def update_once(name):
 # None: a new product, or one that is no longer in storefront.py and is taken off the shop.
 PRICE_CHANGES = {'prices-2026-12-26': {
     'Silk Hair Serum': ('30ml', 490), 'Cheek Serum': ('30ml', 490), 'Brightening Serum': None},
-    'prices-2026-12-26-b': {'Thick Root Serum': None}}
+    'prices-2026-12-26-b': {'Thick Root Serum': None},
+    'prices-2027-01-02': {'Sunshine BB Cream': ('75ml', 250)}}
 
 
 def update_prices():

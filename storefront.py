@@ -80,7 +80,7 @@ CATALOG = [
     _p('Saffron Cream', 'জাফরান ক্রিম', FACE, [('75ml', 450)], old_id=4, image='saffron-cream', premium=True),
     _p('Saffron Face Wash', 'জাফরান ফেসওয়াশ', FACE, [('120ml', 450)], premium=True),
     _p('Saffron Gel', 'জাফরান জেল', FACE, [('75ml', 450)], old_id=39, image='saffron-gel', premium=True),
-    _p('Sunshine BB Cream', 'সানশাইন বিবি ক্রিম', FACE, JAR, old_id=68, image='sunshine-bb-cream'),
+    _p('Sunshine BB Cream', 'সানশাইন বিবি ক্রিম', FACE, [('75ml', 390)], old_id=68, image='sunshine-bb-cream'),
     _p('Ultra Hydrating Day Cream', 'আল্ট্রা হাইড্রেটিং ডে ক্রিম', FACE, JAR, old_id=25, image='ultra-hydrating-day-cream'),
     _p('Ultra Hydrating Night Cream', 'আল্ট্রা হাইড্রেটিং নাইট ক্রিম', FACE, JAR, old_id=67, image='ultra-hydrating-night-cream'),
     _p('Vitamin Glow Shot', 'ভিটামিন গ্লো শট', FACE, JAR),
